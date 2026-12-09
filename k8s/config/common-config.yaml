@@ -4,4 +4,4 @@ metadata:
   name: myflix-common-config
   namespace: myflix
 data:
-  OTEL_EXPORTER_OTLP_ENDPOINT: "tempo:4317"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "tempo.monitoring:4317"
