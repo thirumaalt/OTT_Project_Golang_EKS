@@ -10,7 +10,7 @@ prometheus:
     retention: 7d
     retentionSize: 8GB
     resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: 500m, memory: 1Gi}}
-      additionalScrapeConfigs:
+    additionalScrapeConfigs:
       - job_name: myflix
         kubernetes_sd_configs:
           - role: endpoints
