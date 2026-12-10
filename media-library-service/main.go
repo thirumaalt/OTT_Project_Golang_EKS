@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
@@ -14,9 +15,9 @@ import (
 	"github.com/myflix/media-library-service/telemetry"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -98,6 +99,7 @@ func main() {
 	log.Printf("Media Library Service listening on :%s", port)
 	log.Fatal(r.Run(":" + port))
 }
+
 // Prometheus scrapes and kubelet probes hit these many times a minute.
 // Tracing them buries real requests in Tempo, so they get no span.
 var untracedPaths = map[string]bool{

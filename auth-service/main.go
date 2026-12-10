@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
@@ -11,9 +12,9 @@ import (
 	"github.com/myflix/auth-service/telemetry"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -60,9 +61,10 @@ func main() {
 // Prometheus scrapes and kubelet probes hit these many times a minute.
 // Tracing them buries real requests in Tempo, so they get no span.
 var untracedPaths = map[string]bool{
-	"/metrics":       true,
-	"/health":        true,
-	"/system/health": true,
+	"/metrics":         true,
+	"/health":          true,
+	"/system/health":   true,
+	"/actuator/health": true,
 }
 
 func TracingMiddleware() gin.HandlerFunc {

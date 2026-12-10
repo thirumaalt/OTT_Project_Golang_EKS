@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: subscription-service
-          image: thiru98/myflix-subscription-service:v1
+          image: thiru98/myflix-subscription-service:v2
           ports:
             - containerPort: 8093
           resources:
