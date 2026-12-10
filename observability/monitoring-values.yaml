@@ -31,5 +31,5 @@ alertmanager:
     resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
 grafana:
   <<: *ci
-  adminPassword: <choose-one>
+  adminPassword: admin@123
   resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 300m, memory: 384Mi}}
