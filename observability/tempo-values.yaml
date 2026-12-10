@@ -1,5 +1,13 @@
 tempo:
   retention: 168h
+  livenessProbe:
+    httpGet: {path: /ready, port: 3200}
+    initialDelaySeconds: 90
+    failureThreshold: 6
+  readinessProbe:
+    httpGet: {path: /ready, port: 3200}
+    initialDelaySeconds: 30
+    timeoutSeconds: 5
   storage:
     trace:
       backend: local
