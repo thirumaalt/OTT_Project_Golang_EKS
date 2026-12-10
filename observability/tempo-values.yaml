@@ -18,7 +18,7 @@ tempo:
       protocols:
         grpc: {endpoint: 0.0.0.0:4317}
         http: {endpoint: 0.0.0.0:4318}
-    resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: 500m, memory: 1536Mi}}
+  resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: 500m, memory: 1536Mi}}
   metricsGenerator:
     enabled: true
     remoteWriteUrl: http://monitoring-kube-prometheus-prometheus.monitoring:9090/api/v1/write
