@@ -22,10 +22,11 @@ tempo:
   metricsGenerator:
     enabled: true
     remoteWriteUrl: http://monitoring-kube-prometheus-prometheus.monitoring:9090/api/v1/write
-overrides:
-  defaults:
-    metrics_generator:
-      processors: [service-graphs, span-metrics, local-blocks]
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics, local-blocks]
 persistence: {enabled: true, size: 5Gi}
+
 nodeSelector: {workload: ci}
 tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
