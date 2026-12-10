@@ -16,9 +16,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -134,7 +134,7 @@ var untracedPaths = map[string]bool{
 }
 
 func TracingMiddleware() gin.HandlerFunc {
-	tracer := otel.Tracer("api-gateway") // <- this service's name
+	tracer := otel.Tracer("api-gateway")
 
 	return func(c *gin.Context) {
 		if untracedPaths[c.Request.URL.Path] {
@@ -142,7 +142,8 @@ func TracingMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		ctx := otel.GetTextMapPropagator().Extract(
+		// Context from outside (Cloudflare/browser) is kept only as a link
+		incoming := otel.GetTextMapPropagator().Extract(
 			c.Request.Context(),
 			propagation.HeaderCarrier(c.Request.Header),
 		)
@@ -153,8 +154,10 @@ func TracingMiddleware() gin.HandlerFunc {
 		}
 
 		ctx, span := tracer.Start(
-			ctx,
+			c.Request.Context(),
 			c.Request.Method+" "+route,
+			trace.WithNewRoot(),
+			trace.WithLinks(trace.LinkFromContext(incoming)),
 			trace.WithSpanKind(trace.SpanKindServer),
 			trace.WithAttributes(
 				attribute.String("http.request.method", c.Request.Method),
