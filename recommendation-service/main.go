@@ -105,6 +105,7 @@ var untracedPaths = map[string]bool{
 	"/metrics":       true,
 	"/health":        true,
 	"/system/health": true,
+	"/actuator/health": true,
 }
 
 func TracingMiddleware() gin.HandlerFunc {
