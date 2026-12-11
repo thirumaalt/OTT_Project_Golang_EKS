@@ -18,6 +18,7 @@ spec:
       containers:
         - name: payment-service
           image: thiru98/myflix-payment-service:v2
+          imagePullPolicy: Always
           ports:
             - containerPort: 8091
           resources:

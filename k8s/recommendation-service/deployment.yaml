@@ -18,6 +18,7 @@ spec:
       containers:
         - name: recommendation-service
           image: thiru98/myflix-recommendation-service:v9
+          imagePullPolicy: Always
           ports:
             - containerPort: 8087
           resources:

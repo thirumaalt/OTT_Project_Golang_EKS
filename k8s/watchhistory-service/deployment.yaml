@@ -18,6 +18,7 @@ spec:
       containers:
         - name: watchhistory-service
           image: thiru98/myflix-watchhistory-service:v3
+          imagePullPolicy: Always
           ports:
             - containerPort: 8090
           resources:

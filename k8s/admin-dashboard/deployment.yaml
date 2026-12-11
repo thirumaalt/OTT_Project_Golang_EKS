@@ -18,6 +18,7 @@ spec:
       containers:
         - name: admin-dashboard
           image: thiru98/myflix-admin-dashboard:v1
+          imagePullPolicy: Always
           ports:
             - containerPort: 5174
           resources:

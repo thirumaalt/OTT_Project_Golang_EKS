@@ -18,6 +18,7 @@ spec:
       containers:
         - name: search-service
           image: thiru98/myflix-search-service:v2
+          imagePullPolicy: Always
           ports:
             - containerPort: 8095
           resources:

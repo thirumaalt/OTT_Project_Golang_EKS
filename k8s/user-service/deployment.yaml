@@ -18,6 +18,7 @@ spec:
       containers:
         - name: user-service
           image: thiru98/myflix-user-service:v2
+          imagePullPolicy: Always
           ports:
             - containerPort: 8085
           resources:

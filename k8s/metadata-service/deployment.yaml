@@ -18,6 +18,7 @@ spec:
       containers:
         - name: metadata-service
           image: thiru98/myflix-metadata-service:v5
+          imagePullPolicy: Always
           ports:
             - containerPort: 8088
           resources:
