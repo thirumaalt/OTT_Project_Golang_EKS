@@ -55,7 +55,6 @@ Run with `SERVICES=changed` (default), `all`, or an explicit list like
 - **Trivy** reports but does not fail the build (`TRIVY_EXIT_CODE: "0"`). Set to
   `"1"` to block on HIGH/CRITICAL.
 - **Registry**: `DOCKERFILE: Dockerfile` builds the Docker Hub (scratch) image.
-  Set it to `Dockerfile.eks` to build the distroless ECR image when you move to EKS.
 
 ## One-time cleanup
 
