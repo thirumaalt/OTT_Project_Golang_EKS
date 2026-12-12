@@ -5,7 +5,7 @@ spec:
     - name: jnlp
       resources: {requests: {cpu: 200m, memory: 512Mi}, limits: {cpu: "1", memory: 1536Mi}}
     - name: golang
-      image: golang:1.25
+      image: golang:1.26
       command: [sleep]
       args: [infinity]
       env: [{name: GOMAXPROCS, value: "2"}, {name: GOFLAGS, value: "-p=2"}]
