@@ -147,6 +147,20 @@ async def lifespan(app):
 
 app = FastAPI(title="search-service", lifespan=lifespan)
 
+from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor
+provider = TracerProvider(resource=Resource.create({"service.name": "search-service"}))
+provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
+    endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "tempo.monitoring:4317"), insecure=True)))
+trace.set_tracer_provider(provider)
+
+FastAPIInstrumentor.instrument_app(app, excluded_urls="/health,/actuator/health,/metrics")
+PsycopgInstrumentor().instrument()
 
 @app.get("/health")
 @app.get("/actuator/health")

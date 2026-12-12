@@ -1,0 +1,36 @@
+ci: &ci
+  nodeSelector: {workload: ci}
+  tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
+
+prometheusOperator: *ci
+kube-state-metrics: *ci
+prometheus:
+  prometheusSpec:
+    <<: *ci
+    retention: 7d
+    retentionSize: 8GB
+    resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: 500m, memory: 1Gi}}
+    enableRemoteWriteReceiver: true
+    additionalScrapeConfigs:
+      - job_name: myflix
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces: {names: [myflix]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            regex: (.+-service|api-gateway)
+            action: keep
+          - source_labels: [__meta_kubernetes_service_name]
+            target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace$
+alertmanager:
+  alertmanagerSpec:
+    <<: *ci
+    resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
+grafana:
+  <<: *ci
+  adminPassword: admin@123
+  resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 300m, memory: 384Mi}}

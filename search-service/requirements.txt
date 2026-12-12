@@ -4,3 +4,7 @@ fastembed==0.9.1
 psycopg[binary,pool]==3.2.3
 pgvector==0.3.6
 numpy
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-psycopg

@@ -18,6 +18,7 @@ spec:
       containers:
         - name: frontend-ui
           image: thiru98/myflix-frontend:v6
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           resources:

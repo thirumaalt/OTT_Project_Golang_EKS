@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
         - name: interaction-service
-          image: thiru98/myflix-interaction-service:v1
+          image: thiru98/myflix-interaction-service:v2
+          imagePullPolicy: Always
           ports:
             - containerPort: 8089
           resources:

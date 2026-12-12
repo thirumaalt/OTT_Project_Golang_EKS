@@ -17,7 +17,8 @@ spec:
     spec:
       containers:
         - name: auth-service
-          image: thiru98/myflix-auth-service:v2
+          image: thiru98/myflix-auth-service:v3
+          imagePullPolicy: Always
           ports:
             - containerPort: 8083
           resources:

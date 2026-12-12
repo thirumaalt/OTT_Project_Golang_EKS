@@ -33,10 +33,11 @@ var (
 	aiWait     = envDuration("AI_WAIT_SECONDS", 25) // how long a request waits for the model before returning the fallback
 	aiTTL      = envDuration("AI_CACHE_TTL_SECONDS", 1800)
 	aiFailTTL  = 2 * time.Minute
+	aiDebug    = os.Getenv("AI_DEBUG") == "true" // log the raw model reply and why reasons were rejected
 )
 
 const (
-	aiPoolSize = 30 // candidates shown to the model
+	aiPoolSize = 20 // candidates shown to the model (smaller prompt = faster on a 6 GB GPU)
 	aiPicks    = 8
 )
 
@@ -107,7 +108,7 @@ func describe(it Item, d detail, withTags bool) string {
 		fmt.Fprintf(&b, " themes: %s.", d.Tags)
 	}
 	if d.Description != "" {
-		fmt.Fprintf(&b, " %s", clip(d.Description, 180))
+		fmt.Fprintf(&b, " %s", clip(d.Description, 120))
 	}
 	return b.String()
 }
@@ -136,12 +137,12 @@ func candidatePool(c *gin.Context, recent []Item, seen []uint) []Item {
 
 func buildPrompt(recent, pool []Item, det map[uint]detail) (system, user string) {
 	system = `You are the recommendation engine of a movie and TV streaming service.
-Pick titles for one viewer, using ONLY the candidate list. Refer to candidates by their numeric id and never invent ids.
+Pick exactly 8 different titles for one viewer, using ONLY the candidate list. Refer to candidates by their numeric id and never invent ids.
 Choose titles that are close to what the viewer recently watched in theme, genre, tone, cast or director. Prefer variety. Put the best match first.
-Each reason must name ONE title from the "Recently watched" list and say what it shares with the pick. Never mention the picked title in its own reason.
+For each pick, "because" is the exact title copied from the "Recently watched" list that the pick is most like, and "reason" says in one sentence what they share.
+Never put the picked title in "because". Never write the picked title in "reason".
 Reply with JSON only, in exactly this shape:
-{"picks":[{"id":123,"reason":"..."}]}
-Example reason for a pick, when the viewer watched "Heat": "Another tense crime story with a cat-and-mouse chase, like Heat."
+{"picks":[{"id":123,"because":"Heat","reason":"Another tense crime story with a cat-and-mouse chase."}]}
 Each reason is one sentence of at most 20 words. No spoilers.`
 
 	var b strings.Builder
@@ -212,19 +213,23 @@ func callLLM(ctx context.Context, system, user string) (string, error) {
 
 // parsePicks accepts only ids from the pool, drops duplicates and empty
 // reasons, and keeps the model's order.
-func parsePicks(content string, pool, recent []Item) ([]Item, error) {
+func parsePicks(content string, pool, recent []Item) ([]Item, int, error) {
 	content = strings.TrimSpace(content)
 	content = strings.TrimPrefix(content, "```json")
 	content = strings.TrimPrefix(content, "```")
 	content = strings.TrimSuffix(content, "```")
+	if aiDebug {
+		log.Printf("ai-recs debug: raw model reply: %s", clip(content, 1500))
+	}
 	var parsed struct {
 		Picks []struct {
-			ID     uint   `json:"id"`
-			Reason string `json:"reason"`
+			ID      uint   `json:"id"`
+			Because string `json:"because"`
+			Reason  string `json:"reason"`
 		} `json:"picks"`
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(content)), &parsed); err != nil {
-		return nil, fmt.Errorf("model reply is not valid JSON: %w", err)
+		return nil, 0, fmt.Errorf("model reply is not valid JSON: %w", err)
 	}
 	byID := make(map[uint]Item, len(pool))
 	for _, p := range pool {
@@ -232,15 +237,31 @@ func parsePicks(content string, pool, recent []Item) ([]Item, error) {
 	}
 	seen := map[uint]bool{}
 	out := []Item{}
+	repaired := 0
 	for _, p := range parsed.Picks {
 		it, ok := byID[p.ID]
 		reason := clip(p.Reason, 160)
-		if !ok || seen[p.ID] || reason == "" {
+		if !ok || seen[p.ID] {
 			continue
 		}
 		seen[p.ID] = true
-		if !reasonOK(reason, it, recent) {
-			reason = repairReason(it, recent)
+		anchor, hasAnchor := findRecent(p.Because, it, recent)
+		switch {
+		case reason != "" && reasonOK(reason, it, recent):
+			// the model named something the viewer watched and not the pick itself: keep its words
+		case reason != "" && hasAnchor && !mentions(reason, it.Title):
+			// no watched title in the sentence, but the model named a valid anchor: attach it
+			reason = strings.TrimRight(reason, ". ") + ", like " + anchor.Title + "."
+		default:
+			if aiDebug {
+				log.Printf("ai-recs debug: rejected reason for %q: %q (because=%q)", it.Title, reason, p.Because)
+			}
+			if hasAnchor {
+				reason = repairWith(it, anchor)
+			} else {
+				reason = repairReason(it, recent)
+			}
+			repaired++
 		}
 		it.Reason = reason
 		out = append(out, it)
@@ -249,9 +270,9 @@ func parsePicks(content string, pool, recent []Item) ([]Item, error) {
 		}
 	}
 	if len(out) < 3 {
-		return nil, fmt.Errorf("model returned only %d valid picks", len(out))
+		return nil, 0, fmt.Errorf("model returned only %d valid picks", len(out))
 	}
-	return out, nil
+	return out, repaired, nil
 }
 
 func cacheKey(uid uint, recent, pool []Item) string {
@@ -279,8 +300,9 @@ func generate(key string, e *aiEntry, system, user string, pool, recent []Item) 
 	start := time.Now()
 	content, err := callLLM(context.Background(), system, user)
 	var items []Item
+	repaired := 0
 	if err == nil {
-		items, err = parsePicks(content, pool, recent)
+		items, repaired, err = parsePicks(content, pool, recent)
 	}
 	aiMu.Lock()
 	e.items, e.err = items, err
@@ -289,7 +311,7 @@ func generate(key string, e *aiEntry, system, user string, pool, recent []Item) 
 		log.Printf("ai-recs: generation failed after %s: %v", time.Since(start).Round(time.Millisecond), err)
 	} else {
 		e.expiry = time.Now().Add(aiTTL)
-		log.Printf("ai-recs: %d picks in %s (model %s)", len(items), time.Since(start).Round(time.Millisecond), llmModel)
+		log.Printf("ai-recs: %d picks, %d reasons repaired, in %s (model %s)", len(items), repaired, time.Since(start).Round(time.Millisecond), llmModel)
 	}
 	aiMu.Unlock()
 	close(e.done)
@@ -416,10 +438,59 @@ func repairReason(pick Item, recent []Item) string {
 		}
 	}
 	if len(bestShared) > 0 {
-		return fmt.Sprintf("Shares its %s feel with %s, which you watched.", strings.Join(bestShared, " and "), best.Title)
+		return fmt.Sprintf("Shares its %s feel with %s, which you watched.", joinNatural(bestShared), best.Title)
 	}
 	if len(recent) > 0 {
 		return fmt.Sprintf("A popular pick for fans of %s.", recent[0].Title)
 	}
 	return "A popular pick in the catalogue."
+}
+
+// joinNatural renders ["a","b","c"] as "a, b and c".
+func joinNatural(a []string) string {
+	switch len(a) {
+	case 0:
+		return ""
+	case 1:
+		return a[0]
+	}
+	return strings.Join(a[:len(a)-1], ", ") + " and " + a[len(a)-1]
+}
+
+func mentions(text, title string) bool {
+	t := strings.ToLower(strings.TrimSpace(title))
+	return t != "" && strings.Contains(strings.ToLower(text), t)
+}
+
+// findRecent matches the model's "because" against the viewer's recent titles
+// (exact, case-insensitive). The pick itself is never a valid anchor.
+func findRecent(because string, pick Item, recent []Item) (Item, bool) {
+	b := strings.ToLower(strings.TrimSpace(because))
+	if b == "" {
+		return Item{}, false
+	}
+	for _, r := range recent {
+		if r.ID != pick.ID && strings.ToLower(strings.TrimSpace(r.Title)) == b {
+			return r, true
+		}
+	}
+	return Item{}, false
+}
+
+// repairWith explains a pick through an anchor the model chose.
+func repairWith(pick, anchor Item) string {
+	want := map[string]bool{}
+	for _, g := range splitGenres(pick.Genre) {
+		want[strings.ToLower(g)] = true
+	}
+	shared := []string{}
+	for _, g := range splitGenres(anchor.Genre) {
+		if want[strings.ToLower(g)] {
+			shared = append(shared, strings.ToLower(g))
+		}
+	}
+	if len(shared) > 0 {
+		return fmt.Sprintf("Shares its %s feel with %s, which you watched.", joinNatural(shared), anchor.Title)
+	}
+	return fmt.Sprintf("A pick for fans of %s.", anchor.Title)
 }
