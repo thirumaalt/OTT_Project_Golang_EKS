@@ -1,0 +1,19 @@
+community: {enabled: true}
+monitoringPasscode: "<pick-a-passcode>"
+postgresql: {enabled: false}
+jdbcOverwrite:
+  enabled: true
+  jdbcUrl: "jdbc:postgresql://sonar-postgres:5432/sonarqube"
+  jdbcUsername: sonar
+  jdbcSecretName: sonar-db
+  jdbcSecretPasswordKey: POSTGRES_PASSWORD
+initSysctl: {enabled: false}   # vm.max_map_count is already set on the worker
+persistence: {enabled: true, size: 10Gi}
+service: {type: NodePort}
+nodeSelector: {workload: ci}
+tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
+resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {cpu: 1500m, memory: 3Gi}}
+env:
+  - {name: SONAR_WEB_JAVAOPTS, value: "-Xmx512m -Xms256m"}
+  - {name: SONAR_CE_JAVAOPTS, value: "-Xmx512m -Xms256m"}
+  - {name: SONAR_SEARCH_JAVAOPTS, value: "-Xmx512m -Xms512m"}

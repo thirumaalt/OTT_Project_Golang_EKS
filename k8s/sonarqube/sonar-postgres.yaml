@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: sonar-postgres, namespace: sonarqube}
+spec:
+  serviceName: sonar-postgres
+  replicas: 1
+  selector: {matchLabels: {app: sonar-postgres}}
+  template:
+    metadata: {labels: {app: sonar-postgres}}
+    spec:
+      nodeSelector: {workload: ci}
+      tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
+      containers:
+        - name: postgres
+          image: postgres:16
+          envFrom: [{secretRef: {name: sonar-db}}]
+          env: [{name: PGDATA, value: /var/lib/postgresql/data/pgdata}]
+          ports: [{containerPort: 5432}]
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sonar-postgres, namespace: sonarqube}
+spec: {selector: {app: sonar-postgres}, ports: [{port: 5432}]}
