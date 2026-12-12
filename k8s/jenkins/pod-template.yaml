@@ -15,7 +15,7 @@ spec:
       command: [/busybox/cat]
       tty: true
       env: [{name: GOMAXPROCS, value: "2"}]
-      resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {cpu: "2", memory: 2Gi}}
+      resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {cpu: "2", memory: 3Gi}}
     - name: trivy
       image: aquasec/trivy:0.58.1
       command: [sleep]
