@@ -1,5 +1,5 @@
 community: {enabled: true}
-monitoringPasscode: "<pick-a-passcode>"
+monitoringPasscode: "admin@123
 postgresql: {enabled: false}
 jdbcOverwrite:
   enabled: true
