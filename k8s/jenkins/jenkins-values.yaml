@@ -6,6 +6,9 @@ controller:
   image: {repository: jenkins/jenkins, tag: lts-jdk21}
   javaOpts: "-Xmx1g"
   numExecutors: 0
+  # Public address: used for BUILD_URL, links in emails and the UI (Jenkins Location)
+  jenkinsUrl: https://jenkins.myflixt.com/
+  jenkinsAdminEmail: thirumaal@gmail.com  # Gmail sender address once SMTP is set up
   serviceType: NodePort
   nodeSelector: {workload: ci}
   tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
@@ -33,6 +36,9 @@ serviceAccount: {create: true, name: jenkins}
 agent:
   enabled: true
   containerCap: 1          # one build at a time on the 4-core worker
+  # Agents talk to the controller inside the cluster, never through Cloudflare
+  jenkinsUrl: http://jenkins.jenkins.svc.cluster.local:8080
+  jenkinsTunnel: jenkins-agent.jenkins.svc.cluster.local:50000
   podTemplates:
     jenkins-deployer: |
       - name: jenkins-deployer
@@ -61,7 +67,7 @@ agent:
                 command: [/busybox/cat]
                 tty: true
                 env: [{name: GOMAXPROCS, value: "2"}]
-                resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {cpu: "2", memory: 2Gi}}
+                resources: {requests: {cpu: 500m, memory: 1536Mi}, limits: {cpu: "2", memory: 3Gi}}
               - name: trivy
                 image: aquasec/trivy:0.58.1
                 command: [sleep]

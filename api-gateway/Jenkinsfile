@@ -151,7 +151,11 @@ pipeline {
                               --destination "${DOCKER_IMAGE}:${IMAGE_TAG}" \
                               --destination "${DOCKER_IMAGE}:latest" \
                               --cache=true \
-                              --cache-repo="${CACHE_REPO}"
+                              --cache-repo="${CACHE_REPO}" \
+                              --compressed-caching=false \
+                              --snapshot-mode=redo \
+                              --use-new-run \
+                              --cleanup
                         '''
                     }
                 }
