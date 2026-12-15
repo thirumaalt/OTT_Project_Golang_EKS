@@ -11,6 +11,10 @@ controller:
     - htmlpublisher
     - pipeline-stage-view
     - credentials-binding
+  admin:
+   existingSecret: jenkins-admin
+   userKey: jenkins-admin-user
+  passwordKey: jenkins-admin-password
 persistence: {enabled: true, size: 20Gi}
 agent:
   containerCap: 1
