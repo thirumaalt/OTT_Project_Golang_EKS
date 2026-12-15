@@ -13,7 +13,7 @@ pipeline {
     }
 
     environment {
-        SERVICE      = 'analytics-service
+        SERVICE      = 'analytics-service'
         DOCKER_IMAGE = 'thiru98/myflix-analytics-service'
         CACHE_REPO   = 'thiru98/kaniko-cache'
         K8S_NS       = 'myflix'
