@@ -17,7 +17,7 @@ pipeline {
         DOCKER_IMAGE = 'thiru98/myflix-frontend'
         CACHE_REPO   = 'thiru98/kaniko-cache'
         K8S_NS       = 'myflix'
-        NOTIFY_EMAIL = 't.thirumaal@gmail.com'   // who gets the build summary email
+        NOTIFY_EMAIL = 't.thirumaalg@gmail.com'   // who gets the build summary email
         // IMAGE_TAG is set from the commit in the Checkout stage
     }
  

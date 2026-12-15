@@ -1,5 +1,6 @@
 community: {enabled: true}
-monitoringPasscode: "admin@123"
+monitoringPasscodeSecretName: sonar-monitoring
+monitoringPasscodeSecretKey: passcode
 postgresql: {enabled: false}
 jdbcOverwrite:
   enabled: true
