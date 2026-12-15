@@ -1,4 +1,4 @@
-// api-gateway pipeline for the local kubeadm cluster (devopsserver2 runs the agents).
+// auth-service pipeline for the local kubeadm cluster (devopsserver2 runs the agents).
 // Needs: pod template "jenkins-deployer" (jnlp, golang, kaniko, trivy, kubectl),
 // credentials "dockerhub", SonarQube server "SonarQube", scanner tool "SonarQubeScanner",
 // and the SonarQube webhook to http://jenkins.jenkins.svc.cluster.local:8080/sonarqube-webhook/
