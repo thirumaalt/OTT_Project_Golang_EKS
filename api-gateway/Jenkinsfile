@@ -1,6 +1,6 @@
 // api-gateway pipeline for the local kubeadm cluster (devopsserver2 runs the agents).
 // Needs: pod template "jenkins-deployer" (jnlp, golang, kaniko, trivy, kubectl),
-// credentials "dockerhub-creds", SonarQube server "SonarQube", scanner tool "SonarQubeScanner",
+// credentials "dockerhub", SonarQube server "SonarQube", scanner tool "SonarQubeScanner",
 // and the SonarQube webhook to http://jenkins.jenkins.svc.cluster.local:8080/sonarqube-webhook/
 
 pipeline {
@@ -17,6 +17,7 @@ pipeline {
         DOCKER_IMAGE = 'thiru98/myflix-api-gateway'
         CACHE_REPO   = 'thiru98/kaniko-cache'
         K8S_NS       = 'myflix'
+        NOTIFY_EMAIL = 'CHANGE_ME@example.com'   // who gets the build summary email
         // IMAGE_TAG is set from the commit in the Checkout stage
     }
 
@@ -27,7 +28,13 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    env.IMAGE_TAG = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.IMAGE_TAG     = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.GIT_BRANCH_NAME = (env.GIT_BRANCH ?: '').replaceFirst('^origin/', '')
+                    env.COMMIT_AUTHOR = sh(script: 'git log -1 --format=%an', returnStdout: true).trim()
+                    env.COMMIT_DATE   = sh(script: 'git log -1 --format=%cd --date=format:"%Y-%m-%d %H:%M"', returnStdout: true).trim()
+                    env.COMMIT_MSG    = sh(script: 'git log -1 --format=%s', returnStdout: true).trim()
+                    env.IMAGE_PUSHED  = 'no'
+                    env.DEPLOYED      = 'no'
                 }
                 sh '''
                     test -f "${SERVICE}/Dockerfile"
@@ -128,7 +135,7 @@ pipeline {
         stage('Build & Push Image') {
             steps {
                 container('kaniko') {
-                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub',
                                                       usernameVariable: 'DOCKER_USERNAME',
                                                       passwordVariable: 'DOCKER_PASSWORD')]) {
                         sh '''
@@ -144,11 +151,11 @@ pipeline {
                               --destination "${DOCKER_IMAGE}:${IMAGE_TAG}" \
                               --destination "${DOCKER_IMAGE}:latest" \
                               --cache=true \
-                              --cache-repo="${CACHE_REPO}" \
-                              --compressed-caching=false --single-snapshot --cleanup
+                              --cache-repo="${CACHE_REPO}"
                         '''
                     }
                 }
+                script { env.IMAGE_PUSHED = 'yes' }
             }
         }
 
@@ -196,16 +203,49 @@ pipeline {
                         kubectl get pods -n ${K8S_NS} -l app=${SERVICE} -o wide
                     '''
                 }
+                script { env.DEPLOYED = 'yes' }
             }
         }
     }
 
     post {
-        success {
-            echo "PASSED: ${DOCKER_IMAGE}:${IMAGE_TAG} built, scanned and deployed to ${K8S_NS}."
-        }
-        failure {
-            echo "FAILED: check the stage above. Trivy and SonarQube reports are linked on the build page."
+        always {
+            script {
+                def result   = currentBuild.currentResult
+                def image    = "${env.DOCKER_IMAGE}:${env.IMAGE_TAG ?: 'not built'}"
+                def duration = currentBuild.durationString.replace(' and counting', '')
+                def summary  = """
+==================== BUILD SUMMARY ====================
+Service        : ${env.SERVICE}
+Result         : ${result}
+Build          : #${env.BUILD_NUMBER} (${duration})
+Branch         : ${env.GIT_BRANCH_NAME ?: '-'}
+Commit         : ${env.IMAGE_TAG ?: '-'}  by ${env.COMMIT_AUTHOR ?: '-'}  on ${env.COMMIT_DATE ?: '-'}
+Message        : ${env.COMMIT_MSG ?: '-'}
+Image          : ${image}
+Image pushed   : ${env.IMAGE_PUSHED ?: 'no'}
+Deployed to    : ${env.DEPLOYED == 'yes' ? env.K8S_NS : 'not deployed'}
+Reports        : ${env.BUILD_URL}
+=======================================================
+"""
+                echo summary
+                writeFile file: 'build-summary.txt', text: summary
+                archiveArtifacts artifacts: 'build-summary.txt', allowEmptyArchive: true
+
+                // Shows on the job page next to the build number
+                currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.IMAGE_TAG ?: ''}"
+                currentBuild.description = "${result} | ${image} | ${env.COMMIT_MSG ?: ''}" +
+                                           (env.DEPLOYED == 'yes' ? " | deployed to ${env.K8S_NS}" : '')
+
+                // Email the same summary (needs the Email Extension plugin and SMTP set up in Jenkins)
+                emailext(
+                    to: env.NOTIFY_EMAIL,
+                    subject: "[MyFlix CI] ${env.SERVICE} #${env.BUILD_NUMBER} ${result}: ${image}",
+                    body: "<pre>${summary}</pre>",
+                    mimeType: 'text/html',
+                    attachmentsPattern: 'trivy-*.html'
+                )
+            }
         }
     }
 }
