@@ -1,6 +1,6 @@
 // transcoding-service pipeline (Python) for the local kubeadm cluster (devopsserver2 runs the agents).
 // Needs: pod template "jenkins-deployer" (jnlp, python, kaniko, trivy, kubectl),
-// credentials "dockerhub", SonarQube server "SonarQube", scanner tool "SonarQubeScanner",
+// credentials "dockerhub-creds", SonarQube server "SonarQube", scanner tool "SonarQubeScanner",
 // and the SonarQube webhook to http://jenkins.jenkins.svc.cluster.local:8080/sonarqube-webhook/
 
 pipeline {
@@ -140,7 +140,7 @@ pipeline {
         stage('Build & Push Image') {
             steps {
                 container('kaniko') {
-                    withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                                                       usernameVariable: 'DOCKER_USERNAME',
                                                       passwordVariable: 'DOCKER_PASSWORD')]) {
                         sh '''
