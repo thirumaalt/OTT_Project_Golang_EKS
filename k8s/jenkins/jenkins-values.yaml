@@ -1,21 +1,74 @@
+# jenkins-values.yaml for the local kubeadm cluster.
+# Everything the chart manages through Configuration as Code (admin user, Kubernetes cloud,
+# pod templates) is rebuilt from this file on every restart, so define it here, not in the UI.
+
 controller:
-  image: {repository: jenkins/jenkins, tag: lts-jdk17}
+  image: {repository: jenkins/jenkins, tag: lts-jdk21}
   javaOpts: "-Xmx1g"
   numExecutors: 0
   serviceType: NodePort
   nodeSelector: {workload: ci}
   tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
   resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1500m, memory: 2Gi}}
+
+  # Admin login from your own secret, so restarts keep your password:
+  #   kubectl create secret generic jenkins-admin -n jenkins \
+  #     --from-literal=jenkins-admin-user=admin --from-literal=jenkins-admin-password='<pw>'
+  admin:
+    existingSecret: jenkins-admin
+    userKey: jenkins-admin-user
+    passwordKey: jenkins-admin-password
+
   additionalPlugins:
     - sonar
     - htmlpublisher
     - pipeline-stage-view
     - credentials-binding
-  admin:
-   existingSecret: jenkins-admin
-   userKey: jenkins-admin-user
-  passwordKey: jenkins-admin-password
+    - email-ext
+
 persistence: {enabled: true, size: 20Gi}
-agent:
-  containerCap: 1
+
 serviceAccount: {create: true, name: jenkins}
+
+agent:
+  enabled: true
+  containerCap: 1          # one build at a time on the 4-core worker
+  podTemplates:
+    jenkins-deployer: |
+      - name: jenkins-deployer
+        label: jenkins-deployer
+        serviceAccount: jenkins-deployer
+        nodeUsageMode: EXCLUSIVE
+        idleMinutes: 0
+        podRetention: never
+        yamlMergeStrategy: override
+        yaml: |-
+          spec:
+            nodeSelector: {workload: ci}
+            tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
+            containers:
+              - name: jnlp
+                image: jenkins/inbound-agent:latest-jdk21
+                resources: {requests: {cpu: 200m, memory: 512Mi}, limits: {cpu: "1", memory: 1536Mi}}
+              - name: golang
+                image: golang:1.25
+                command: [sleep]
+                args: [infinity]
+                env: [{name: GOMAXPROCS, value: "2"}, {name: GOFLAGS, value: "-p=2"}]
+                resources: {requests: {cpu: 500m, memory: 512Mi}, limits: {cpu: "2", memory: 1536Mi}}
+              - name: kaniko
+                image: gcr.io/kaniko-project/executor:v1.23.2-debug
+                command: [/busybox/cat]
+                tty: true
+                env: [{name: GOMAXPROCS, value: "2"}]
+                resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {cpu: "2", memory: 2Gi}}
+              - name: trivy
+                image: aquasec/trivy:0.58.1
+                command: [sleep]
+                args: [infinity]
+                resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: "1", memory: 1Gi}}
+              - name: kubectl
+                image: alpine/k8s:1.34.9
+                command: [sleep]
+                args: [infinity]
+                resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}

@@ -17,7 +17,7 @@ pipeline {
         DOCKER_IMAGE = 'thiru98/myflix-api-gateway'
         CACHE_REPO   = 'thiru98/kaniko-cache'
         K8S_NS       = 'myflix'
-        NOTIFY_EMAIL = 'CHANGE_ME@example.com'   // who gets the build summary email
+        NOTIFY_EMAIL = 't.thirumaalg@gmail.com'   // who gets the build summary email
         // IMAGE_TAG is set from the commit in the Checkout stage
     }
 
@@ -135,7 +135,7 @@ pipeline {
         stage('Build & Push Image') {
             steps {
                 container('kaniko') {
-                    withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                                                       usernameVariable: 'DOCKER_USERNAME',
                                                       passwordVariable: 'DOCKER_PASSWORD')]) {
                         sh '''
