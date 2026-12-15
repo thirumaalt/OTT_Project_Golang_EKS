@@ -8,7 +8,7 @@ controller:
   numExecutors: 0
   # Public address: used for BUILD_URL, links in emails and the UI (Jenkins Location)
   jenkinsUrl: https://jenkins.myflixt.com/
-  jenkinsAdminEmail: thirumaal@gmail.com  # Gmail sender address once SMTP is set up
+  jenkinsAdminEmail: thirumaalg@gmail.com   # Gmail sender address once SMTP is set up
   serviceType: NodePort
   nodeSelector: {workload: ci}
   tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
@@ -62,6 +62,16 @@ agent:
                 args: [infinity]
                 env: [{name: GOMAXPROCS, value: "2"}, {name: GOFLAGS, value: "-p=2"}]
                 resources: {requests: {cpu: 500m, memory: 512Mi}, limits: {cpu: "2", memory: 1536Mi}}
+              - name: node
+                image: node:20-alpine
+                command: [sleep]
+                args: [infinity]
+                resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {cpu: "2", memory: 1536Mi}}
+              - name: python
+                image: python:3.11-slim
+                command: [sleep]
+                args: [infinity]
+                resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: "1", memory: 1Gi}}
               - name: kaniko
                 image: gcr.io/kaniko-project/executor:v1.23.2-debug
                 command: [/busybox/cat]
