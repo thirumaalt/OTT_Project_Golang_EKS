@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:22.24.0-alpine3.24 AS builder
 WORKDIR /app
 
 RUN apk add --no-cache python3 make g++ bash
