@@ -3,7 +3,7 @@ spec:
   tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
   containers:
     - name: jnlp
-      resources: {requests: {cpu: 200m, memory: 512Mi}, limits: {cpu: "1", memory: 1536Mi}}
+      resources: {requests: {cpu: 200m, memory: 512Mi}, limits: {cpu: "2", memory: 3Gi}}
     - name: golang
       image: golang:1.26
       command: [sleep]
