@@ -1,4 +1,4 @@
-FROM node:22.24.0-alpine3.24 AS builder
+FROM nginx:stable-alpine AS builder
 WORKDIR /app
 
 RUN apk add --no-cache python3 make g++ bash
