@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ollama
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: ollama
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi          # 7b = 4.7 GB; room for a second model
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: ollama
+  labels: {app: ollama}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # one GPU and an RWO volume: never run two pods
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      runtimeClassName: nvidia
+      nodeSelector: {workload: ci}
+      tolerations:
+        - {key: workload, operator: Equal, value: ci, effect: NoSchedule}
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest    # pin to the version you test, e.g. ollama/ollama:0.x.y
+          ports:
+            - {name: http, containerPort: 11434}
+          env:
+            - {name: OLLAMA_HOST, value: "0.0.0.0:11434"}
+            - {name: OLLAMA_CONTEXT_LENGTH, value: "4096"}
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}
+            - {name: OLLAMA_FLASH_ATTENTION, value: "1"}
+            - {name: OLLAMA_KEEP_ALIVE, value: "-1"}     # keep the model in VRAM; the GPU is dedicated
+            # - {name: OLLAMA_KV_CACHE_TYPE, value: "q8_0"}  # only if ollama ps shows a CPU split
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi, nvidia.com/gpu: 1}
+          volumeMounts:
+            - {name: models, mountPath: /root/.ollama}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: ollama-models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: ollama
+spec:
+  selector: {app: ollama}
+  ports:
+    - {name: http, port: 11434, targetPort: http}
