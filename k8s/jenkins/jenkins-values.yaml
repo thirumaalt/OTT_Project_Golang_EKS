@@ -63,7 +63,7 @@ agent:
                 env: [{name: GOMAXPROCS, value: "2"}, {name: GOFLAGS, value: "-p=2"}]
                 resources: {requests: {cpu: 500m, memory: 512Mi}, limits: {cpu: "2", memory: 1536Mi}}
               - name: node
-                image: node:20-alpine
+                image: node:24.16.0-alpine3.25
                 command: [sleep]
                 args: [infinity]
                 resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {cpu: "2", memory: 1536Mi}}
