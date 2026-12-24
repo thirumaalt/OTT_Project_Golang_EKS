@@ -1,64 +1,13 @@
-# jenkins-values.yaml for the local kubeadm cluster.
-# Everything the chart manages through Configuration as Code (admin user, Kubernetes cloud,
-# pod templates) is rebuilt from this file on every restart, so define it here, not in the UI.
-
-controller:
-  image: {repository: jenkins/jenkins, tag: lts-jdk21}
-  javaOpts: "-Xmx1g"
-  numExecutors: 0
-  # Public address: used for BUILD_URL, links in emails and the UI (Jenkins Location)
-  jenkinsUrl: https://jenkins.myflixt.com/
-  jenkinsAdminEmail: t.thirumaalg@gmail.com   # Gmail sender address once SMTP is set up
-  serviceType: NodePort
-  nodeSelector: {workload: ci}
-  tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
-  resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1500m, memory: 2Gi}}
-  
-  installPlugins:
-    # ...keep your existing list, and add:
-    - explain-error:latest
-
-  JCasC:
-    defaultConfig: true
-    configScripts:
-      explain-error: |
-        unclassified:
-          explainError:
-            enableExplanation: true
-            aiProvider:
-              ollama:
-                url: "http://192.168.1.10:11434"
-                model: "qwen2.5:7b-instruct"
-            temperature: 0.1
-            autoExplainMaxLogLines: 300
-            customContext: |
-              You analyse failed Jenkins builds for a Go API and a Next.js frontend, built with Kaniko, scanned by Trivy and deployed with kubectl. Be specific: name the exact package, file, stage, command or credential ID, and exact versions. For Trivy failures, give each package's installed version and the lowest version that fixes all of its CVEs in the same major line, or say a major upgrade is required. Say when a package is a nested dependency of another. Base every claim on lines in the log. Never give generic advice such as "add security scanning" or "update dependencies regularly".
-
-  # Admin login from your own secret, so restarts keep your password:
-  #   kubectl create secret generic jenkins-admin -n jenkins \
-  #     --from-literal=jenkins-admin-user=admin --from-literal=jenkins-admin-password='<pw>'
-  admin:
-    existingSecret: jenkins-admin
-    userKey: jenkins-admin-user
-    passwordKey: jenkins-admin-password
-
-  additionalPlugins:
-    - sonar
-    - htmlpublisher
-    - pipeline-stage-view
-    - credentials-binding
-    - email-ext
-
-persistence: {enabled: true, size: 20Gi}
-
-serviceAccount: {create: true, name: jenkins}
-
+# Jenkins Helm values (live values from `helm get values jenkins -n jenkins`, 2026-12-24)
+# plus the Explain Error plugin configured through Configuration as Code.
+# Apply: helm upgrade jenkins jenkins/jenkins -n jenkins -f jenkins/jenkins-values.yaml
+# Explain Error settings live in controller.JCasC.configScripts below: change them
+# here, not in the Jenkins UI, or the next restart puts these values back.
 agent:
+  containerCap: 1
   enabled: true
-  containerCap: 1          # one build at a time on the 4-core worker
-  # Agents talk to the controller inside the cluster, never through Cloudflare
-  jenkinsUrl: http://jenkins.jenkins.svc.cluster.local:8080
   jenkinsTunnel: jenkins-agent.jenkins.svc.cluster.local:50000
+  jenkinsUrl: http://jenkins.jenkins.svc.cluster.local:8080
   podTemplates:
     jenkins-deployer: |
       - name: jenkins-deployer
@@ -108,3 +57,67 @@ agent:
                 command: [sleep]
                 args: [infinity]
                 resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
+
+controller:
+  additionalPlugins:
+    - sonar
+    - htmlpublisher
+    - pipeline-stage-view
+    - credentials-binding
+    - email-ext
+    - explain-error # AI failure analysis; installed on every start, like the others
+  admin:
+    existingSecret: jenkins-admin
+    passwordKey: jenkins-admin-password
+    userKey: jenkins-admin-user
+  image:
+    repository: jenkins/jenkins
+    tag: lts-jdk21
+  javaOpts: -Xmx1g
+  jenkinsAdminEmail: t.thirumaalg@gmail.com
+  jenkinsUrl: https://jenkins.myflixt.com/
+  nodeSelector:
+    workload: ci
+  numExecutors: 0
+  resources:
+    limits:
+      cpu: 1500m
+      memory: 2Gi
+    requests:
+      cpu: 250m
+      memory: 1Gi
+  serviceType: NodePort
+  tolerations:
+    - effect: NoSchedule
+      key: workload
+      operator: Equal
+      value: ci
+
+  # Configuration as Code. defaultConfig keeps the chart's own settings
+  # (Kubernetes cloud, pod templates above, admin user, Jenkins URL).
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      explain-error: |
+        unclassified:
+          explainError:
+            enableExplanation: true
+            aiProvider:
+              ollama:
+                url: "http://ollama.ollama.svc.cluster.local:11434"
+                model: "qwen2.5:7b-instruct"
+            temperature: 0.1
+            autoExplainMaxLogLines: 300
+            customContext: |
+              You analyse failed Jenkins builds for a Go API and a Next.js frontend, built with Kaniko, scanned by Trivy and deployed with kubectl.
+              Be specific: name the exact package, file, stage, command or credential ID, and exact versions.
+              For Trivy failures, give each package's installed version and the lowest version that fixes all of its CVEs in the same major line, or say a major upgrade is required. Say when a package is a nested dependency of another.
+              Base every claim on lines in the log. Never give generic advice such as "add security scanning" or "update dependencies regularly".
+
+persistence:
+  enabled: true
+  size: 20Gi
+
+serviceAccount:
+  create: true
+  name: jenkins
