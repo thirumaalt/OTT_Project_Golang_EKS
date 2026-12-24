@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dcgm-exporter
+  namespace: nvidia-device-plugin
+  labels: {app: dcgm-exporter}
+spec:
+  selector:
+    matchLabels: {app: dcgm-exporter}
+  template:
+    metadata:
+      labels: {app: dcgm-exporter}
+    spec:
+      runtimeClassName: nvidia
+      nodeSelector: {nvidia.com/gpu.present: "true"}
+      tolerations:
+        - {key: workload, operator: Equal, value: ci, effect: NoSchedule}
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: dcgm-exporter
+          image: nvcr.io/nvidia/k8s/dcgm-exporter:4.4.2-4.7.0-ubuntu22.04
+          env:
+            - {name: NVIDIA_VISIBLE_DEVICES, value: all}
+            - {name: DCGM_EXPORTER_KUBERNETES, value: "true"}   # adds pod/namespace labels
+            - {name: DCGM_EXPORTER_INTERVAL, value: "15000"}
+          ports:
+            - {name: metrics, containerPort: 9400}
+          resources:
+            requests: {cpu: 20m, memory: 128Mi}
+            limits: {cpu: 200m, memory: 512Mi}
+          volumeMounts:
+            - {name: pod-resources, mountPath: /var/lib/kubelet/pod-resources, readOnly: true}
+      volumes:
+        - name: pod-resources
+          hostPath: {path: /var/lib/kubelet/pod-resources}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dcgm-exporter
+  namespace: nvidia-device-plugin
+spec:
+  selector: {app: dcgm-exporter}
+  ports:
+    - {name: metrics, port: 9400, targetPort: metrics}

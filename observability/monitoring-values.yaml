@@ -26,6 +26,16 @@ prometheus:
             target_label: pod
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace$
+      - job_name: gpu
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces: {names: [nvidia-device-plugin]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            regex: dcgm-exporter
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
 alertmanager:
   alertmanagerSpec:
     <<: *ci
