@@ -13,6 +13,26 @@ controller:
   nodeSelector: {workload: ci}
   tolerations: [{key: workload, operator: Equal, value: ci, effect: NoSchedule}]
   resources: {requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1500m, memory: 2Gi}}
+  
+  installPlugins:
+    # ...keep your existing list, and add:
+    - explain-error:latest
+
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      explain-error: |
+        unclassified:
+          explainError:
+            enableExplanation: true
+            aiProvider:
+              ollama:
+                url: "http://192.168.1.10:11434"
+                model: "qwen2.5:7b-instruct"
+            temperature: 0.1
+            autoExplainMaxLogLines: 300
+            customContext: |
+              You analyse failed Jenkins builds for a Go API and a Next.js frontend, built with Kaniko, scanned by Trivy and deployed with kubectl. Be specific: name the exact package, file, stage, command or credential ID, and exact versions. For Trivy failures, give each package's installed version and the lowest version that fixes all of its CVEs in the same major line, or say a major upgrade is required. Say when a package is a nested dependency of another. Base every claim on lines in the log. Never give generic advice such as "add security scanning" or "update dependencies regularly".
 
   # Admin login from your own secret, so restarts keep your password:
   #   kubectl create secret generic jenkins-admin -n jenkins \
