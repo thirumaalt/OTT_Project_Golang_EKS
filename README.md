@@ -81,7 +81,7 @@ Subscription: api-gateway → payment-service → subscription-service (+ DB spa
 
 | Layer | Technology |
 |---|---|
-| Language | Go 1.25 |
+| Language | go 1.26 |
 | HTTP Framework | Gin |
 | ORM | GORM |
 | Database | PostgreSQL 15 |

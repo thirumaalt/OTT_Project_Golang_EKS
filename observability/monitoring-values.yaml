@@ -26,11 +26,24 @@ prometheus:
             target_label: pod
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace$
+      - job_name: gpu
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces: {names: [nvidia-device-plugin]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            regex: dcgm-exporter
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
 alertmanager:
   alertmanagerSpec:
     <<: *ci
     resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
 grafana:
   <<: *ci
-  adminPassword: admin@123
+  admin:
+   existingSecret: grafana-admin
+   userKey: admin-user
+   passwordKey: admin-password
   resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 300m, memory: 384Mi}}
