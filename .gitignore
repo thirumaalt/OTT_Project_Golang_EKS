@@ -30,6 +30,8 @@ yarn-error.log*
 *.crt
 *.p12
 secrets/
+k8s/**/secret.yaml
+k8s/secrets.local.yaml
 kubeconfig
 *.kubeconfig
 
