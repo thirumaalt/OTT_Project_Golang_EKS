@@ -121,7 +121,7 @@ OTT_Project_Golang/
 ├── k8s/                      # Kubernetes manifests
 │   ├── namespace.yaml
 │   ├── ingress.yaml
-│   ├── secrets/
+│   ├── secrets.example.yaml
 │   ├── configmaps/
 │   ├── infrastructure/       # postgres, redis, tempo
 │   ├── services/             # all 13 app services
@@ -168,7 +168,7 @@ kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main
 
 # Deploy everything
 kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/secrets/
+kubectl apply -f k8s/secrets.local.yaml   # copy of k8s/secrets.example.yaml with real values, never committed
 kubectl apply -f k8s/configmaps/
 kubectl apply -f k8s/infrastructure/
 kubectl apply -f k8s/services/

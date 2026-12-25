@@ -448,7 +448,7 @@ cd F:/Projects/OTT_Project_Golang
 kubectl apply -f k8s/namespace.yaml
 
 # 2. Secrets + ConfigMaps
-kubectl apply -f k8s/secrets/
+kubectl apply -f k8s/secrets.local.yaml   # copy of k8s/secrets.example.yaml with real values, never committed
 kubectl apply -f k8s/configmaps/
 
 # 3. Infrastructure
