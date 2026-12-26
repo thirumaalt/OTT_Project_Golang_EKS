@@ -55,6 +55,7 @@ spec:
             # now so nothing needs to change here once it's resolved.
             - secretRef:
                 name: myflix-razorpay-secret
+                optional: true
           env:
             - name: PORT
               value: "8091"
