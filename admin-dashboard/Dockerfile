@@ -2,6 +2,9 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 
+ARG APK_REFRESH=local
+RUN echo "apk refresh: ${APK_REFRESH}" && apk upgrade --no-cache
+
 RUN apk add --no-cache python3 make g++
 
 COPY package.json ./
