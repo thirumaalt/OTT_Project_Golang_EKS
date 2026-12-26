@@ -1,4 +1,4 @@
-fastapi==0.115.6
+fastapi==0.168.5
 uvicorn==0.34.0
 fastembed==0.9.1
 psycopg[binary,pool]==3.2.3
@@ -8,4 +8,4 @@ opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-instrumentation-fastapi
 opentelemetry-instrumentation-psycopg
-fastapi==0.168.5
+
