@@ -1,7 +1,8 @@
 # ---- build stage: Node only compiles the app ----
 FROM node:22-alpine AS builder
 WORKDIR /app
-RUN apk add --no-cache python3 make g++ bash
+ARG APK_REFRESH=local
+RUN echo "apk refresh: ${APK_REFRESH}" && apk upgrade --no-cache && apk add --no-cache python3 make g++ bash
 
 COPY package.json package-lock.json ./
 RUN npm ci

@@ -109,11 +109,13 @@ controller:
             temperature: 0.1
             autoExplainMaxLogLines: 300
             customContext: |
-              You analyse failed Jenkins builds for a Go API and a Next.js frontend, built with Kaniko, scanned by Trivy and deployed with kubectl.
-              Be specific: name the exact package, file, stage, command or credential ID, and exact versions.
-              For Trivy failures, give each package's installed version and the lowest version that fixes all of its CVEs in the same major line, or say a major upgrade is required. Say when a package is a nested dependency of another.
-              Base every claim on lines in the log. Never give generic advice such as "add security scanning" or "update dependencies regularly".
-
+              You analyse failed Jenkins builds for a Go API and a Next.js frontend (Kaniko, Trivy, kubectl).
+              If the log has a line starting with "RECOMMENDED FIX", the resolution steps must be exactly these three, and nothing else:
+              1. The change from the RECOMMENDED FIX line, word for word.
+              2. Run npm install and commit package.json and package-lock.json.
+              3. Rerun the build.
+              Copy versions only from the TRIVY SUMMARY lines; never invent or round them.
+              Best practices: at most two, each about this repository and naming a specific tool or file, such as Renovate or Dependabot for next.
 persistence:
   enabled: true
   size: 20Gi
