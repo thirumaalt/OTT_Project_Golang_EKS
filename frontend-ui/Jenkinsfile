@@ -103,15 +103,18 @@ pipeline {
                         cd "${WORKSPACE}/${SERVICE}"
                         trivy fs --scanners vuln --severity HIGH,CRITICAL \
                           --format json --output "${WORKSPACE}/trivy-fs.json" .
- 
+
                         trivy convert --format template --template "@/contrib/html.tpl" \
                           --output "${WORKSPACE}/trivy-fs.html" "${WORKSPACE}/trivy-fs.json"
                         trivy convert --format table \
                           --output "${WORKSPACE}/trivy-fs.txt" "${WORKSPACE}/trivy-fs.json"
                         cat "${WORKSPACE}/trivy-fs.txt"
- 
-                        # The JSON only holds HIGH/CRITICAL findings, so any finding fails the gate
+                    '''
+                }
+                container('python') {
+                    sh '''
                         if grep -q '"VulnerabilityID"' "${WORKSPACE}/trivy-fs.json"; then
+                          python3 "${WORKSPACE}/ci/trivy-summary.py" "${WORKSPACE}/trivy-fs.json" "${WORKSPACE}/${SERVICE}/package-lock.json"
                           echo "FS SECURITY GATE: FAILED (HIGH/CRITICAL found)"
                           exit 1
                         fi
@@ -170,13 +173,17 @@ pipeline {
                         trivy image --severity HIGH,CRITICAL \
                           --format json --output trivy-image.json \
                           "${DOCKER_IMAGE}:${IMAGE_TAG}"
- 
+
                         trivy convert --format template --template "@/contrib/html.tpl" \
                           --output trivy-image.html trivy-image.json
                         trivy convert --format table --output trivy-image.txt trivy-image.json
                         cat trivy-image.txt
- 
-                        if grep -q '"VulnerabilityID"' trivy-image.json; then
+                    '''
+                }
+                container('python') {
+                    sh '''
+                        if grep -q '"VulnerabilityID"' "${WORKSPACE}/trivy-image.json"; then
+                          python3 "${WORKSPACE}/ci/trivy-summary.py" "${WORKSPACE}/trivy-image.json" "${WORKSPACE}/${SERVICE}/package-lock.json"
                           echo "IMAGE SECURITY GATE: FAILED (HIGH/CRITICAL found)"
                           exit 1
                         fi
