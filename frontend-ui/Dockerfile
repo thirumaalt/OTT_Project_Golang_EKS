@@ -16,7 +16,8 @@ RUN npm run build
 
 # ---- final image: what ships and what Trivy scans ----
 FROM nginx:stable-alpine
-RUN apk upgrade --no-cache
+ARG APK_REFRESH=local
+RUN echo "apk refresh: ${APK_REFRESH}" && apk upgrade --no-cache
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
