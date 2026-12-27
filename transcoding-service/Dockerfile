@@ -19,6 +19,7 @@ ENV PYTHONUNBUFFERED=1 \
 # Jenkins passes the build number here, so Kaniko never reuses an old cached upgrade layer.
 ARG APT_REFRESH=local
 RUN echo "apt refresh: ${APT_REFRESH}" \
+    && apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3 ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && userdel -r ubuntu \
