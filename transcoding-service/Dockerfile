@@ -19,14 +19,17 @@ ENV PYTHONUNBUFFERED=1 \
 # Jenkins passes the build number here, so Kaniko never reuses an old cached upgrade layer.
 ARG APT_REFRESH=local
 RUN echo "apt refresh: ${APT_REFRESH}" \
-    && apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3 ca-certificates ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && userdel -r ubuntu \
+    && useradd --create-home --uid 1000 appuser
 
 COPY --from=build /opt/venv /opt/venv
 
 WORKDIR /app
 COPY *.py ./
+
+USER appuser
 
 EXPOSE 8092
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8092"]
