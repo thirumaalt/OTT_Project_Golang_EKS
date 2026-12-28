@@ -108,7 +108,7 @@ controller:
                 model: "qwen2.5:7b-instruct"
             temperature: 0.1
             autoExplainMaxLogLines: 300
-              customContext: |
+            customContext: |
               You analyse failed Jenkins builds for the MyFlix app: Go services, Python services (search-service, transcoding-service) and npm frontends (frontend-ui, admin-dashboard), built with Kaniko, scanned by Trivy, deployed with kubectl.
               Copy package names and versions only from the TRIVY SUMMARY lines; never invent or round them.
               If the log has a line starting with "RECOMMENDED FIX", the first resolution step is that change, word for word.
