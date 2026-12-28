@@ -6,5 +6,6 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 FROM scratch
 COPY --from=builder /app/analytics-service /analytics-service
+USER 1000:1000
 EXPOSE 8086
 ENTRYPOINT ["/analytics-service"]
