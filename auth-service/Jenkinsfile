@@ -166,7 +166,8 @@ pipeline {
         }
 
         // 7. TRIVY IMAGE SCAN + GATE (one scan, reports made from it) ------
-                    steps {
+        stage('Trivy Image Scan') {
+            steps {
                 container('trivy') {
                     sh '''
                         cd "${WORKSPACE}"
