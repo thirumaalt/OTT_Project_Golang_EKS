@@ -11,6 +11,7 @@ FROM scratch
 
 COPY --from=builder /app/gateway /gateway
 
+USER 1000:1000
 EXPOSE 8094
 
 ENTRYPOINT ["/gateway"]
