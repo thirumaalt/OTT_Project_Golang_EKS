@@ -98,7 +98,8 @@ pipeline {
         }
 
         // 5. TRIVY FILESYSTEM SCAN + GATE (one scan, reports made from it) --
-                   steps {
+        stage('Trivy FS Scan') {   
+            steps {
                 container('trivy') {
                     sh '''
                         cd "${WORKSPACE}/${SERVICE}"
@@ -258,4 +259,4 @@ Reports        : ${env.BUILD_URL}
             }
         }
     }
-
+}
