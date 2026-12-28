@@ -108,14 +108,18 @@ controller:
                 model: "qwen2.5:7b-instruct"
             temperature: 0.1
             autoExplainMaxLogLines: 300
-            customContext: |
-              You analyse failed Jenkins builds for a Go API and a Next.js frontend (Kaniko, Trivy, kubectl).
-              If the log has a line starting with "RECOMMENDED FIX", the resolution steps must be exactly these three, and nothing else:
-              1. The change from the RECOMMENDED FIX line, word for word.
-              2. Run npm install and commit package.json and package-lock.json.
-              3. Rerun the build.
-              Copy versions only from the TRIVY SUMMARY lines; never invent or round them.
-              Best practices: at most two, each about this repository and naming a specific tool or file, such as Renovate or Dependabot for next.
+              customContext: |
+              You analyse failed Jenkins builds for the MyFlix app: Go services, Python services (search-service, transcoding-service) and npm frontends (frontend-ui, admin-dashboard), built with Kaniko, scanned by Trivy, deployed with kubectl.
+              Copy package names and versions only from the TRIVY SUMMARY lines; never invent or round them.
+              If the log has a line starting with "RECOMMENDED FIX", the first resolution step is that change, word for word.
+              For a Trivy failure, use only the steps for that service's language:
+              - Go: run "go get PACKAGE@vVERSION" and "go mod tidy" in the service folder, then commit go.mod and go.sum. For stdlib, raise the go version in go.mod and the golang image tag in the Dockerfile instead.
+              - Python: set the fixed version in requirements.txt and commit it.
+              - npm: change the version in package.json, run npm install, and commit package.json and package-lock.json.
+              The last step is always: rerun the build.
+              Never suggest npm for a Go or Python service.
+              For any other failure, name the stage and quote the log line that shows the cause.
+              Best practices: at most two, each naming a specific tool or file in this repository.
 persistence:
   enabled: true
   size: 20Gi
