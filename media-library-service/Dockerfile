@@ -1,12 +1,16 @@
 FROM golang:1.26 AS builder
 WORKDIR /app
 COPY . .
-#RUN GOFLAGS=-mod=mod go build -ldflags="-s -w" -o media-library-service .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     GOFLAGS=-mod=mod go build -ldflags="-s -w" -o media-library-service .
+# scratch has no /tmp, and Go buffers uploads over 32 MB in a temp folder.
+RUN mkdir -m 1777 /upload-tmp
 
-FROM alpine:latest
-RUN apk --no-cache add ca-certificates
+FROM scratch
+# HTTPS certificates, needed when STORAGE_BACKEND is "s3".
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /upload-tmp /upload-tmp
 COPY --from=builder /app/media-library-service /media-library-service
+ENV TMPDIR=/upload-tmp
 EXPOSE 8001
-CMD ["/media-library-service"]
+ENTRYPOINT ["/media-library-service"]
