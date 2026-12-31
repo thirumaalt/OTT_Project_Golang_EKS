@@ -1,0 +1,169 @@
+package com.myflix.app.data
+
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+
+class ApiException(val status: Int, body: String) : IOException("HTTP $status: $body")
+
+/** Talks to the API gateway. Every path here is one the website already uses. */
+class MyFlixApi(baseUrl: String, private val session: Session) {
+
+    private val base: HttpUrl = baseUrl.toHttpUrl()
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true // treat null as the default value
+    }
+
+    /** Also used by the video player, so streams carry the token in a header and not in the URL. */
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor(AuthInterceptor())
+        .build()
+
+    // ── Login and profiles ──────────────────────────────────────────────────
+
+    suspend fun login(username: String, password: String) {
+        val res = post<LoginRequest, LoginResponse>("api/auth/login", LoginRequest(username, password))
+        session.update(SessionState(res.token, res.userId, res.username))
+    }
+
+    suspend fun profiles(userId: Long): List<Profile> =
+        get("api/user/profiles", "userId" to userId.toString())
+
+    suspend fun createProfile(userId: Long, name: String): Profile {
+        val avatar = "https://ui-avatars.com/api/".toHttpUrl().newBuilder()
+            .addQueryParameter("name", name)
+            .addQueryParameter("background", "random")
+            .build().toString()
+        return post("api/user/profiles", NewProfile(userId, name, avatar))
+    }
+
+    // ── Browse and search ───────────────────────────────────────────────────
+
+    suspend fun library(category: String, offset: Int, limit: Int): VideoPage = get(
+        "api/media/library",
+        "category" to category,
+        "sort" to "date_desc",
+        "limit" to limit.toString(),
+        "offset" to offset.toString(),
+    )
+
+    suspend fun search(query: String): List<Video> =
+        get<VideoPage>("api/media/search", "q" to query, "limit" to "50").results.orEmpty()
+
+    private val metadataCache = ConcurrentHashMap<String, Metadata>()
+
+    /** Poster, description and cast. Returns null when TMDB does not know the title. */
+    suspend fun metadata(title: String): Metadata? {
+        val key = lookupTitle(title)
+        if (key.isEmpty()) return null
+        metadataCache[key]?.let { return it }
+        return try {
+            val url = base.newBuilder().addPathSegments("api/metadata/title").addPathSegment(key).build()
+            val envelope = json.decodeFromString<MetadataEnvelope>(call(Request.Builder().url(url).build()))
+            json.decodeFromString<MetadataResults>(envelope.data).results.firstOrNull()
+                ?.also { metadataCache[key] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // a missing poster must never break a screen
+        }
+    }
+
+    // ── Watch history ───────────────────────────────────────────────────────
+
+    suspend fun history(profileId: Long): List<HistoryEntry> =
+        get("api/user/history", "profileId" to profileId.toString())
+
+    suspend fun saveProgress(entry: SaveHistory) {
+        send("api/user/history", json.encodeToString(entry).toRequestBody(JSON))
+    }
+
+    /** Feeds the recommendations, like the website does on play. */
+    suspend fun recordPlay(userId: Long, contentId: Long) {
+        send(
+            "api/watchhistory/record", ByteArray(0).toRequestBody(),
+            "userId" to userId.toString(), "contentId" to contentId.toString(),
+        )
+    }
+
+    // ── Playback ────────────────────────────────────────────────────────────
+
+    /** HLS when the video has been transcoded, otherwise the original file. */
+    fun streamUrl(video: Video): String {
+        val hls = video.hlsUrl
+        return if (hls != null) {
+            base.newBuilder().addPathSegments(hls.trimStart('/')).build().toString()
+        } else {
+            url("api/media/stream", "path" to video.path).toString()
+        }
+    }
+
+    // ── Plumbing ────────────────────────────────────────────────────────────
+
+    private fun url(path: String, vararg query: Pair<String, String>): HttpUrl =
+        base.newBuilder().addPathSegments(path).apply {
+            query.forEach { (k, v) -> addQueryParameter(k, v) }
+        }.build()
+
+    private suspend inline fun <reified T> get(path: String, vararg query: Pair<String, String>): T =
+        json.decodeFromString(call(Request.Builder().url(url(path, *query)).build()))
+
+    private suspend inline fun <reified B, reified T> post(path: String, body: B): T =
+        json.decodeFromString(send(path, json.encodeToString(body).toRequestBody(JSON)))
+
+    private suspend fun send(path: String, body: RequestBody, vararg query: Pair<String, String>): String =
+        call(Request.Builder().url(url(path, *query)).post(body).build())
+
+    private suspend fun call(request: Request): String = runInterruptible(Dispatchers.IO) {
+        http.newCall(request).execute().use { res ->
+            val text = res.body.string()
+            if (!res.isSuccessful) throw ApiException(res.code, text.take(200))
+            text
+        }
+    }
+
+    private inner class AuthInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            val token = session.state.value?.token
+            // Never send the token to another server.
+            if (token == null || request.url.host != base.host) return chain.proceed(request)
+
+            val res = chain.proceed(request.newBuilder().header("Authorization", "Bearer $token").build())
+            // Tokens last 24 hours. When ours is refused, go back to the login screen,
+            // unless someone has already logged in again meanwhile.
+            if (res.code == 401 && session.state.value?.token == token) session.update(null)
+            return res
+        }
+    }
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        private val YEAR_AT_END = Regex("""\s*[(\[]?\d{4}[)\]]?\s*$""")
+        private val EXTENSION = Regex("""\.[^/.]+$""")
+
+        /** "Movies/Casablanca (1943).mp4" -> "Casablanca", the same clean-up the website does. */
+        fun titleFromPath(path: String): String =
+            lookupTitle(path.substringAfterLast('/').replace(EXTENSION, ""))
+
+        /** Drops a trailing year, but keeps titles that are only a year, such as "1917". */
+        fun lookupTitle(title: String): String =
+            title.replace(YEAR_AT_END, "").trim().ifEmpty { title.trim() }
+    }
+}
