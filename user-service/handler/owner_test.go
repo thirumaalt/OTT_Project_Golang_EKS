@@ -148,21 +148,35 @@ func TestOwnership(t *testing.T) {
 			if tt.sql != nil {
 				tt.sql(mock)
 			}
-			req := httptest.NewRequest(tt.method, tt.target, strings.NewReader(tt.body))
-			if tt.caller != "" {
-				req.Header.Set(userIDHeader, tt.caller)
-			}
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, req)
-			if w.Code != tt.status {
-				t.Fatalf("status %d, want %d: %s", w.Code, tt.status, w.Body)
-			}
-			if w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), "profileId") {
-				t.Fatalf("refused request still returned data: %s", w.Body)
-			}
-			if err := mock.ExpectationsWereMet(); err != nil {
-				t.Fatal(err)
-			}
+			w := send(r, tt.caller, tt.method, tt.target, tt.body)
+			check(t, w, mock, tt.status)
 		})
+	}
+}
+
+// send makes one request as the given user. An empty caller means the request
+// came from another service.
+func send(r http.Handler, caller, method, target, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if caller != "" {
+		req.Header.Set(userIDHeader, caller)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// check compares the status, and makes sure that a refused request returned no
+// data and that exactly the announced SQL ran.
+func check(t *testing.T, w *httptest.ResponseRecorder, mock sqlmock.Sqlmock, status int) {
+	t.Helper()
+	if w.Code != status {
+		t.Fatalf("status %d, want %d: %s", w.Code, status, w.Body)
+	}
+	if w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), "profileId") {
+		t.Fatalf("refused request still returned data: %s", w.Body)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

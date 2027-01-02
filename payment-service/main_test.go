@@ -13,6 +13,47 @@ import (
 )
 
 // Order o1 belongs to user 7. User 8 is somebody else.
+
+// findOrder announces the lookup and answers as the database would.
+func findOrder(m sqlmock.Sqlmock, caller int) {
+	found := sqlmock.NewRows([]string{"id", "user_id", "plan_id"})
+	if caller == 7 {
+		found.AddRow("o1", 7, "premium")
+	}
+	m.ExpectQuery(`FROM "payment_orders" WHERE id = \$1 AND user_id = \$2`).WithArgs("o1", caller, 1).WillReturnRows(found)
+}
+
+// useFakeDB points the service at a fake database. Any SQL that a test did not
+// announce fails.
+func useFakeDB(t *testing.T) sqlmock.Sqlmock {
+	t.Helper()
+	conn, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	db, err = gorm.Open(postgres.New(postgres.Config{Conn: conn}), &gorm.Config{SkipDefaultTransaction: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mock
+}
+
+// send makes one request as the given user.
+func send(caller, method, target, body string) *httptest.ResponseRecorder {
+	r := gin.New()
+	r.POST("/create-order", createOrder)
+	r.POST("/capture-payment", capturePayment)
+	r.GET("/status/:orderId", getStatus)
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if caller != "" {
+		req.Header.Set("X-User-Id", caller)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
 func TestOrderOwnership(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	upgraded := ""
@@ -22,14 +63,6 @@ func TestOrderOwnership(t *testing.T) {
 	defer subscription.Close()
 	t.Setenv("SUBSCRIPTION_BASE_URL", subscription.URL)
 
-	// findOrder announces the lookup and answers as the database would.
-	findOrder := func(m sqlmock.Sqlmock, caller int) {
-		found := sqlmock.NewRows([]string{"id", "user_id", "plan_id"})
-		if caller == 7 {
-			found.AddRow("o1", 7, "premium")
-		}
-		m.ExpectQuery(`FROM "payment_orders" WHERE id = \$1 AND user_id = \$2`).WithArgs("o1", caller, 1).WillReturnRows(found)
-	}
 	const order = `{"userId":7,"planId":"premium","amount":5}`
 
 	tests := []struct {
@@ -53,31 +86,12 @@ func TestOrderOwnership(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			conn, mock, err := sqlmock.New()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = conn.Close() }()
-			db, err = gorm.Open(postgres.New(postgres.Config{Conn: conn}), &gorm.Config{SkipDefaultTransaction: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			mock := useFakeDB(t)
 			if tt.sql != nil {
 				tt.sql(mock)
 			}
 			upgraded = ""
-
-			r := gin.New()
-			r.POST("/create-order", createOrder)
-			r.POST("/capture-payment", capturePayment)
-			r.GET("/status/:orderId", getStatus)
-			req := httptest.NewRequest(tt.method, tt.target, strings.NewReader(tt.body))
-			if tt.caller != "" {
-				req.Header.Set("X-User-Id", tt.caller)
-			}
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, req)
-
+			w := send(tt.caller, tt.method, tt.target, tt.body)
 			if w.Code != tt.status {
 				t.Fatalf("status %d, want %d: %s", w.Code, tt.status, w.Body)
 			}
