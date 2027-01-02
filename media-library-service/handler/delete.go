@@ -41,12 +41,19 @@ func (h *Handler) deleteAll(ctx context.Context, key string) error {
 	if err := h.forgetMedia(ctx, key); err != nil {
 		return err
 	}
+	if err := h.deleteTranscoded(ctx, key); err != nil {
+		return err
+	}
+	return h.store.DeleteObject(ctx, key)
+}
+
+func (h *Handler) deleteTranscoded(ctx context.Context, key string) error {
 	for _, folder := range scanner.HLSFolders(key) {
 		if err := h.store.DeleteFolder(ctx, folder); err != nil {
 			return err
 		}
 	}
-	return h.store.DeleteObject(ctx, key)
+	return nil
 }
 
 // forgetMedia asks user-service to drop the video from history and lists.

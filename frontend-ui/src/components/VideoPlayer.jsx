@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
+import PropTypes from "prop-types";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
 import Hls from "hls.js";
 
-export default function VideoPlayer({ src, title, onClose, itemPath }) {
+export default function VideoPlayer({ src, fallbackSrc, title, onClose, itemPath }) {
   const vidRef = useRef(null);
   const containerRef = useRef(null);
   const { user, activeProfile } = useAuth();
@@ -78,7 +79,24 @@ export default function VideoPlayer({ src, title, onClose, itemPath }) {
 
     let hls = null;
 
-    if (src.endsWith(".m3u8")) {
+    const start = () => v.play().catch(() => {
+      setMuted(true);
+      v.muted = true;
+      v.play().catch(console.error);
+    });
+
+    // The transcoded files can't be played: go on with the original at the same position.
+    const playOriginal = () => {
+      const position = v.currentTime;
+      hls?.destroy();
+      hlsRef.current = null;
+      setQualityLevels([]);
+      v.src = fallbackSrc;
+      v.currentTime = position;
+      start();
+    };
+
+    if (src.split("?")[0].endsWith(".m3u8")) {
       if (Hls.isSupported()) {
         hls = new Hls();
         hlsRef.current = hls;
@@ -91,25 +109,24 @@ export default function VideoPlayer({ src, title, onClose, itemPath }) {
             setQualityLevels(hls.levels);
             setCurrentQuality(-1); // Auto by default
           }
-          v.play().catch(console.error);
+          start();
         });
 
         hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
-          setCurrentQuality(data.level);
+          setCurrentQuality(hls.autoLevelEnabled ? -1 : data.level);
+        });
+
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) playOriginal();
         });
       } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
         v.src = src;
-        v.addEventListener("loadedmetadata", () => {
-          v.play().catch(console.error);
-        });
+        v.addEventListener("error", playOriginal, { once: true });
+        start();
       }
     } else {
       v.src = src;
-      v.play().catch(() => {
-        setMuted(true);
-        v.muted = true;
-        v.play().catch(console.error);
-      });
+      start();
     }
 
     const onTimeUpdate = () => setProgress(v.currentTime);
@@ -283,7 +300,6 @@ export default function VideoPlayer({ src, title, onClose, itemPath }) {
       <video
         ref={vidRef}
         className="w-full h-full object-contain"
-        src={src}
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
       />
@@ -474,3 +490,11 @@ export default function VideoPlayer({ src, title, onClose, itemPath }) {
     </div>
   );
 }
+
+VideoPlayer.propTypes = {
+  src: PropTypes.string,
+  fallbackSrc: PropTypes.string,
+  title: PropTypes.string,
+  itemPath: PropTypes.string,
+  onClose: PropTypes.func,
+};

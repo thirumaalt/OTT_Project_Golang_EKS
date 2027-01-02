@@ -154,18 +154,7 @@ func (s *Scanner) objectsToMediaItems(ctx context.Context, objects []s3store.Obj
 		itemID := strings.ReplaceAll(obj.Key, "/", "_")
 		title := cleanTitle(filename)
 
-		hlsKey := "hls/" + itemID + masterPlaylist
-		var hlsURL *string
-		if s.store.Exists(ctx, hlsKey) {
-			// Must be /api/media/hls/... to match api-gateway's registered
-			// route (/api/media/*path) — a bare /media/hls/... 404s at
-			// api-gateway, since that path was never actually registered
-			// there. Pre-existing bug, not introduced by this migration;
-			// nginx's /media/ proxy block forwards to api-gateway, but
-			// api-gateway only knows /api/media/*path.
-			url := "/api/media/hls/" + itemID + masterPlaylist
-			hlsURL = &url
-		}
+		hlsURL := s.hlsURL(ctx, obj.Key)
 
 		items = append(items, MediaItem{
 			ID:           itemID,
@@ -173,7 +162,7 @@ func (s *Scanner) objectsToMediaItems(ctx context.Context, objects []s3store.Obj
 			Category:     category,
 			Path:         obj.Key,
 			HLSUrl:       hlsURL,
-			Transcoded:   hlsURL != nil || s.transcodedLocally(ctx, obj.Key),
+			Transcoded:   hlsURL != nil,
 			Size:         obj.Size,
 			ModifiedTime: float64(obj.ModifiedTime.Unix()),
 		})
@@ -223,8 +212,16 @@ func HLSFolders(key string) []string {
 	return []string{"hls/" + id, "hls/" + strings.ReplaceAll(id, ".", "_")}
 }
 
-func (s *Scanner) transcodedLocally(ctx context.Context, key string) bool {
-	return s.store.Exists(ctx, HLSFolders(key)[1]+masterPlaylist)
+// hlsURL returns the address of a video's transcoded version at the gateway, or nil when
+// there is none. The transcoder writes the master playlist last, so it is complete.
+func (s *Scanner) hlsURL(ctx context.Context, key string) *string {
+	for _, folder := range HLSFolders(key) {
+		if s.store.Exists(ctx, folder+masterPlaylist) {
+			url := "/api/media/" + folder + masterPlaylist
+			return &url
+		}
+	}
+	return nil
 }
 
 // IsVideo reports whether the key names a video file, not one of its transcoded parts.

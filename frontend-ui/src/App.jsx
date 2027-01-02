@@ -9,6 +9,7 @@ import Register from "./pages/Register";
 import SearchResults from "./pages/SearchResults";
 import MyList from "./pages/MyList";
 import { api } from "./api/client";
+import { loadLibrary } from "./components/RecommendedRows";
 import FeaturedHero from "./components/FeaturedHero";
 import VideoPlayer from "./components/VideoPlayer";
 import InfoModal from "./components/InfoModal";
@@ -40,6 +41,7 @@ function MainApp() {
 
   // Global Player & Modal State
   const [playerSrc, setPlayerSrc] = useState(null);
+  const [playerFallback, setPlayerFallback] = useState(null);
   const [playerTitle, setPlayerTitle] = useState("");
   const [infoItem, setInfoItem] = useState(null);
   const [playerItemPath, setPlayerItemPath] = useState(null);
@@ -47,7 +49,7 @@ function MainApp() {
   const { user, activeProfile } = useAuth();
   const location = useLocation();
 
-  const onPlay = (item) => {
+  const onPlay = async (item) => {
     // Record the play for recommendations. myflix_id is the media.id added by metadata-service.
     const contentId = item.metadata?.myflix_id;
     if (user?.id && contentId) {
@@ -57,11 +59,13 @@ function MainApp() {
 
     const token = localStorage.getItem("token") || "";
     const base = import.meta.env.VITE_API_BASE ?? "http://localhost:8094";
-    let streamUrl = item.hls_url
-      ? `${base}${item.hls_url}?token=${encodeURIComponent(token)}`
-      : `${base}/api/media/stream?path=${encodeURIComponent(item.path)}&token=${encodeURIComponent(token)}`;
+    const original = `${base}/api/media/stream?path=${encodeURIComponent(item.path)}&token=${encodeURIComponent(token)}`;
+    // History, My List and Trending know only the file, so look up its transcoded version.
+    const library = item.hls_url ? [item] : await loadLibrary().catch(() => []);
+    const hlsPath = library.find((f) => f.path === item.path)?.hls_url;
 
-    setPlayerSrc(streamUrl);
+    setPlayerSrc(hlsPath ? `${base}${encodeURI(hlsPath).replace(/[?#]/g, encodeURIComponent)}?token=${encodeURIComponent(token)}` : original);
+    setPlayerFallback(original);
     setPlayerTitle(item.title || item.filename);
     setPlayerItemPath(item.path);
     setIsWatching(true);
@@ -135,6 +139,7 @@ function MainApp() {
       {playerSrc && (
         <VideoPlayer
           src={playerSrc}
+          fallbackSrc={playerFallback}
           title={playerTitle}
           itemPath={playerItemPath}
           onClose={closePlayer}

@@ -279,6 +279,14 @@ func (h *Handler) Upload(c *gin.Context) {
 		contentType = getContentType(filename)
 	}
 
+	// A new file under an old name needs transcoding again. With the old transcoded files
+	// still there, the transcoder would skip it and viewers would see the old video.
+	if err := h.deleteTranscoded(ctx, key); err != nil {
+		log.Printf("Upload of %q: old transcoded files not removed: %v", key, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to replace the old video"})
+		return
+	}
+
 	if err := h.store.PutObject(ctx, key, src, contentType); err != nil {
 		log.Printf("Upload failed for key %q: %v", key, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to upload file"})
