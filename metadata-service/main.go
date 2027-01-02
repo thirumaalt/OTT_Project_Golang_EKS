@@ -57,6 +57,8 @@ func main() {
 	meta.GET("/title/:title", h.GetByTitle) // TMDB-proxy lookup by title (frontend compat)
 	meta.GET("/details", h.GetDetails)      // ?title= - TMDB's values and the admin's edits
 	meta.PUT("/details", h.SaveDetails)     // ?title= - admin only, through the gateway
+	meta.GET("/matches", h.GetMatches)      // ?query= - TMDB titles with that name
+	meta.PUT("/match", h.SaveMatch)         // ?title= - use another TMDB title
 	meta.GET("/posters", h.GetPosters)      // ?title= - posters to choose from
 	meta.POST("/bulk", h.BulkUpsert)        // bulk upsert
 	meta.GET("/discover", discoverHandler)  // chained: recommendations + watch-history

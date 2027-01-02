@@ -34,6 +34,9 @@ type Media struct {
 	// Edits holds what the admin changed (see handler.Edits). It is kept apart from
 	// TMDBRaw, so fetching the title from TMDB again doesn't undo it.
 	Edits *string `gorm:"type:jsonb" json:"-"`
+	// Aliases is a JSON list of every lower-cased name that the website and the app look
+	// this title up by. It is set when the admin edits or matches the title.
+	Aliases *string `gorm:"type:jsonb" json:"-"`
 }
 
 // Tag is a free-form label attached to a Media entry.

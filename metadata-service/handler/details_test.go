@@ -20,6 +20,7 @@ const (
 	upEdits   = `{"title":"Up!","description":"Mine.","genres":["Family"],"poster":"/mine.jpg"}`
 	upAsSaved = `{"title":"Up","description":"Balloons.","genres":["Animation"],"poster":"/up.jpg"}`
 	upTarget  = "/details?title=Up"
+	upAlias   = "&alias=Up+(2009)&alias=up"
 
 	selectMedia = `SELECT \* FROM "media"`
 	updateMedia = `UPDATE "media" SET`
@@ -32,8 +33,15 @@ func fakeTMDB(w http.ResponseWriter, r *http.Request) {
 		"/movie/14160":        upRaw,
 		"/movie/14160/images": `{"posters":[{"file_path":"/a.jpg"},{"file_path":"/b.jpg"}]}`,
 	}
-	if r.URL.Query().Get("query") == "Up" {
+	switch r.URL.Query().Get("query") {
+	case "Up":
 		replies["/search/multi"] = `{"results":[{"id":5,"media_type":"person"},{"id":14160,"media_type":"movie"}]}`
+	case "Heat":
+		replies["/search/multi"] = `{"results":[{"id":5,"media_type":"person","name":"Heat"},
+			{"id":949,"media_type":"movie","title":"Heat","release_date":"1995-12-15","poster_path":"/heat.jpg","overview":"A heist."},
+			{"id":7,"media_type":"tv","name":"Heat","first_air_date":""}]}`
+	case "Down":
+		delete(replies, r.URL.Path)
 	}
 	body, ok := replies[r.URL.Path]
 	if !ok {
@@ -68,6 +76,8 @@ func call(t *testing.T, sql func(sqlmock.Sqlmock), method, target, body string) 
 	r.GET("/details", h.GetDetails)
 	r.PUT("/details", h.SaveDetails)
 	r.GET("/posters", h.GetPosters)
+	r.GET("/matches", h.GetMatches)
+	r.PUT("/match", h.SaveMatch)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(method, target, strings.NewReader(body)))
 	if err := mock.ExpectationsWereMet(); err != nil {
@@ -96,7 +106,7 @@ func savedRow(description, genre, poster string, edits driver.Value) func(sqlmoc
 		found(upEdits)(m)
 		v := sqlmock.AnyArg()
 		m.ExpectExec(updateMedia).
-			WithArgs("tmdb://14160", "Up", description, genre, v, v, v, poster, v, v, v, 14160, "movie", v, upRaw, edits, 9).
+			WithArgs("tmdb://14160", "Up", description, genre, v, v, v, poster, v, v, v, 14160, "movie", v, upRaw, edits, `["up (2009)","up"]`, 9).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 	}
 }
@@ -129,9 +139,9 @@ func TestDetails(t *testing.T) {
 		{"unknown to TMDB", http.MethodGet, "/details?title=Holiday", "", missing, http.StatusOK,
 			[]string{`"matched":false`, `"current":{"title":"Holiday","description":"","genres":[],"poster":""}`}},
 		{"without a title", http.MethodGet, "/details", "", func(sqlmock.Sqlmock) {}, http.StatusBadRequest, nil},
-		{"save", http.MethodPut, upTarget, upEdits, savedRow("Mine.", "Family", "/mine.jpg", upEdits), http.StatusOK,
+		{"save", http.MethodPut, upTarget + upAlias, upEdits, savedRow("Mine.", "Family", "/mine.jpg", upEdits), http.StatusOK,
 			[]string{`"current":` + upEdits}},
-		{"save TMDB's values removes the edit", http.MethodPut, upTarget, upAsSaved, savedRow("Balloons.", "Animation", "/up.jpg", nil), http.StatusOK,
+		{"save TMDB's values removes the edit", http.MethodPut, upTarget + upAlias, upAsSaved, savedRow("Balloons.", "Animation", "/up.jpg", nil), http.StatusOK,
 			[]string{`"current":` + upAsSaved}},
 		{"save without a name", http.MethodPut, upTarget, `{"title":""}`, func(sqlmock.Sqlmock) {}, http.StatusBadRequest, nil},
 		{"save a poster from another site", http.MethodPut, upTarget, `{"title":"Up","poster":"https://x.io/a.jpg"}`, func(sqlmock.Sqlmock) {}, http.StatusBadRequest, nil},

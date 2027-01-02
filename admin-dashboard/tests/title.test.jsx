@@ -14,7 +14,7 @@ let replies
 beforeEach(() => {
     calls = []
     replies = {
-        'GET /api/cms/content?limit=500': [200, { results: [{ path, title: 'Up (2009)', category: 'Movies', size: 1048576, modified_time: 1767000000, transcoded: false }] }],
+        'GET /api/cms/content?limit=500': [200, { results: [{ path, title: 'Up', category: 'Movies', size: 1048576, modified_time: 1767000000, transcoded: false }] }],
         'GET /api/transcoding/status': [200, { queue: { pending: [], processing: null } }],
         'GET /api/cms/details?title=Up': [200, { matched: true, tmdb, current: edited }],
         'GET /api/cms/posters?title=Up': [200, { posters: ['/a.jpg', '/b.jpg'] }],
@@ -79,7 +79,7 @@ test('explains why saving failed', async () => {
 test('a title that TMDB does not know has no poster to choose', async () => {
     replies['GET /api/cms/details?title=Up'] = [200, { matched: false, tmdb, current: { title: 'Up', description: '', genres: [], poster: '' } }]
     open()
-    expect(await screen.findByText(/TMDB doesn't know this title/)).toBeTruthy()
+    expect(await screen.findByText(/TMDB has no match for this video/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Change poster' })).toBeNull()
 })
 
@@ -125,19 +125,53 @@ test('says when the video is not in the library', async () => {
     await waitFor(() => expect(screen.queryByText('Delete video')).toBeNull())
 })
 
+// The title is what media-library-service makes of the file name.
 test.each([
-    ['Mr. Bean (1997)', 'Mr'],
-    ['Blade [1998]', 'Blade'],
-    ['Heat', 'Heat']
-])('looks %s up like the website does', async (title, lookup) => {
-    replies['GET /api/cms/content?limit=500'][1].results[0].title = title
+    ['Heat [1995].mkv', 'Heat', ['Heat']],
+    ['Mr. Bean (1997).mp4', 'Mr. Bean', ['Mr', 'Mr. Bean']],
+    ['Up.2009.BluRay.mp4', 'Up..BluRay', ['Up.', 'Up..BluRay', 'Up.2009.BluRay']]
+])('knows every name that %s is looked up by', async (file, title, names) => {
+    Object.assign(replies['GET /api/cms/content?limit=500'][1].results[0], { path: `Movies/${file}`, title })
+    open(`/title?path=${encodeURIComponent(`Movies/${file}`)}`)
+    await waitFor(() => expect(sent('GET /api/cms/details')).toHaveLength(1))
+    const query = new URLSearchParams(sent('GET /api/cms/details')[0].call.split('?')[1])
+    expect([query.get('title'), ...query.getAll('alias')]).toEqual(names)
+})
+
+test('refreshes the details with the match that the admin chooses', async () => {
+    const found = { title: 'Heat', description: 'A heist.', genres: ['Crime'], poster: '/heat.jpg' }
+    replies['GET /api/cms/matches?query=Heat'] = [200, { matches: [
+        { id: 949, type: 'movie', title: 'Heat', year: '1995', poster: '/heat.jpg', description: 'A heist.' },
+        { id: 7, type: 'tv', title: 'Heat', year: '', poster: '', description: '' }
+    ] }]
+    replies['PUT /api/cms/match?title=Up'] = [200, { matched: true, tmdb: found, current: found }]
     open()
-    await waitFor(() => expect(sent('GET /api/cms/details').map(c => c.call)).toEqual([`GET /api/cms/details?title=${lookup}`]))
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Heat' } })
+    await click('Refresh metadata')
+    expect(await screen.findByText('TV show')).toBeTruthy()
+    expect(sent('PUT')).toEqual([])
+
+    await click(/Heat \(1995\)/)
+    expect(await screen.findByText(/^Saved/)).toBeTruthy()
+    expect(sent('PUT')).toEqual([{ call: 'PUT /api/cms/match?title=Up', body: { id: 949, type: 'movie' } }])
+    expect(screen.getByLabelText('Description').value).toBe('A heist.')
+    expect(screen.queryByText('Which one is it?')).toBeNull()
+})
+
+test('a name that TMDB does not find changes nothing', async () => {
+    replies['GET /api/cms/matches?query=Up!'] = [200, { matches: [] }]
+    open()
+    await click('Refresh metadata')
+    expect(await screen.findByText('TMDB found nothing for this name')).toBeTruthy()
+    await click('Cancel')
+    expect(screen.queryByText('TMDB found nothing for this name')).toBeNull()
+    expect(screen.getByLabelText('Name').value).toBe('Up!')
+    expect(sent('PUT')).toEqual([])
 })
 
 test('a file named only after a year has no details to edit', async () => {
-    replies['GET /api/cms/content?limit=500'][1].results[0].title = ''
-    open()
+    Object.assign(replies['GET /api/cms/content?limit=500'][1].results[0], { path: 'Movies/1917.mp4', title: '' })
+    open('/title?path=Movies%2F1917.mp4')
     expect(await screen.findByText(/only a year/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Delete video' })).toBeTruthy()
     expect(sent('GET /api/cms/details')).toEqual([])

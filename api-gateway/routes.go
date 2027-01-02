@@ -45,6 +45,8 @@ func registerRoutes(r *gin.Engine) {
 	details := proxy.To(metadataURL + "/api/metadata/details")
 	admin.GET("/api/cms/details", details)
 	admin.PUT("/api/cms/details", details)
+	admin.GET("/api/cms/matches", proxy.To(metadataURL+"/api/metadata/matches"))
+	admin.PUT("/api/cms/match", proxy.To(metadataURL+"/api/metadata/match"))
 	admin.GET("/api/cms/posters", proxy.To(metadataURL+"/api/metadata/posters"))
 	admin.POST(metadataPath, metadata)
 	admin.PUT(metadataPath, metadata)

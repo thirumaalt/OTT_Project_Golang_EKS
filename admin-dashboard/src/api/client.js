@@ -39,4 +39,6 @@ function errorMessage(text) {
     }
 }
 
+export const TMDB_IMAGES = 'https://image.tmdb.org/t/p/w342'
+
 export { API_BASE }

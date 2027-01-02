@@ -4,9 +4,16 @@ import { api } from '../api/client'
 import DetailsForm from '../components/DetailsForm'
 import DeleteVideo from '../components/DeleteVideo'
 
-// The name that the website looks a video up by. Keep it the same as in MediaCard.jsx there.
-function lookupTitle(video) {
-    return video.title.replace(/\.[^/.]+$/, '').trimEnd().replace(/[([]?\d{4}[)\]]?$/, '').trim()
+const withoutExtension = (name) => name.replace(/\.[^/.]+$/, '')
+const withoutYear = (name) => name.trimEnd().replace(/[([]?\d{4}[)\]]?$/, '').trim()
+
+// Every name that the website and the app look a video up by. The first is the one of its
+// card, see MediaCard.jsx in the website; the others are for the featured video, the app
+// and the history.
+function lookupNames(video) {
+    const fromFile = withoutYear(withoutExtension(video.path.split('/').pop()))
+    const names = [video.title, fromFile].flatMap(name => [withoutYear(withoutExtension(name)), name])
+    return [...new Set(names)].filter(Boolean)
 }
 
 function transcodingState(video, queue) {
@@ -58,7 +65,7 @@ export default function Title() {
         }
     }
 
-    const name = video && lookupTitle(video)
+    const names = video ? lookupNames(video) : []
     const state = video && transcodingState(video, queue)
 
     return (
@@ -69,8 +76,8 @@ export default function Title() {
             {video && (
                 <>
                     <h1 className="text-3xl font-bold mt-2 mb-6">{video.title || video.path.split('/').pop()}</h1>
-                    {name
-                        ? <DetailsForm title={name} />
+                    {names.length > 0
+                        ? <DetailsForm names={names} />
                         : <p className="text-amber-300 text-sm">The website finds no details for a file whose name is only a year. Upload it with a longer name to edit them.</p>}
 
                     <section className="bg-slate-800 rounded-xl p-6 mt-6">

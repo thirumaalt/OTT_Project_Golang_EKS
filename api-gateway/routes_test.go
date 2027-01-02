@@ -71,6 +71,9 @@ func TestRoutes(t *testing.T) {
 		{"admin deletes a video", admin, "DELETE /api/cms/content?path=a", false, 200, "DELETE /api/media/library x"},
 		{"admin reads details", admin, "GET /api/cms/details?title=Up", false, 200, "GET /api/metadata/details x"},
 		{"admin saves details", admin, "PUT /api/cms/details?title=Up", false, 200, "PUT /api/metadata/details x"},
+		{"admin searches TMDB", admin, "GET /api/cms/matches?query=Up", false, 200, "GET /api/metadata/matches x"},
+		{"admin chooses a match", admin, "PUT /api/cms/match?title=Up", false, 200, "PUT /api/metadata/match x"},
+		{"viewer chooses a match", viewer, "PUT /api/cms/match?title=Up", false, 403, ""},
 		{"admin picks a poster", admin, "GET /api/cms/posters?title=Up", false, 200, "GET /api/metadata/posters x"},
 		{"admin is not a viewer", admin, "GET /api/user/profiles", false, 401, ""},
 

@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/myflix/metadata-service/store"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Handler struct{ db *gorm.DB }
@@ -98,9 +99,11 @@ func (h *Handler) findOrFetch(ctx context.Context, title string) (store.Media, e
 
 	// 1. DB hit (only rows that carry the full TMDB payload count as cached)
 	var m store.Media
+	alias := jsonText([]string{key})
 	if err := h.db.WithContext(ctx).
-		Where("tmdb_raw IS NOT NULL AND (search_key = ? OR lower(title) = ?)", key, key).
-		First(&m).Error; err == nil && m.TMDBRaw != nil {
+		Where("tmdb_raw IS NOT NULL AND (search_key = ? OR lower(title) = ? OR aliases @> ?)", key, key, alias).
+		Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "aliases @> ? DESC NULLS LAST, id", Vars: []any{alias}}}). // the admin's choice first
+		Take(&m).Error; err == nil && m.TMDBRaw != nil {
 		return m, nil
 	}
 
@@ -118,6 +121,9 @@ func respondResults(c *gin.Context, m store.Media) {
 	detailJSON := *m.TMDBRaw
 	var d map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(detailJSON), &d); err == nil && m.ID != 0 {
+		if m.TMDBId != 0 && strings.HasPrefix(m.MediaPath, customPath) { // matched by the admin
+			d["myflix_title"] = json.RawMessage(jsonText(tmdbDetails(m).Title))
+		}
 		savedEdits(m).apply(d)
 		d["myflix_id"] = json.RawMessage(strconv.FormatUint(uint64(m.ID), 10))
 		if b, err := json.Marshal(d); err == nil {
@@ -152,7 +158,21 @@ func (h *Handler) fetchAndStore(ctx context.Context, title, key string) (store.M
 	if err != nil {
 		return store.Media{}, err
 	}
+	entry, err := fetchTitle(ctx, id, mt)
+	if err != nil {
+		return store.Media{}, err
+	}
+	entry.SearchKey = key
 
+	if err := h.save(ctx, &entry); err != nil {
+		// still return the data; caching failed but the user shouldn't suffer
+		log.Printf("metadata: cache write for %q failed: %v", title, err)
+	}
+	return entry, nil
+}
+
+// fetchTitle gets the full details of one title from TMDB. It saves nothing.
+func fetchTitle(ctx context.Context, id int, mt string) (store.Media, error) {
 	extra := "credits,keywords,release_dates"
 	if mt == "tv" {
 		extra = "credits,keywords,content_ratings"
@@ -174,13 +194,7 @@ func (h *Handler) fetchAndStore(ctx context.Context, title, key string) (store.M
 	raw := string(rawBytes)
 
 	entry := mediaFromTMDB(d, id, mt)
-	entry.SearchKey = key
 	entry.TMDBRaw = &raw
-
-	if err := h.save(ctx, &entry); err != nil {
-		// still return the data; caching failed but the user shouldn't suffer
-		log.Printf("metadata: cache write for %q failed: %v", title, err)
-	}
 	return entry, nil
 }
 
@@ -188,17 +202,13 @@ func (h *Handler) fetchAndStore(ctx context.Context, title, key string) (store.M
 func (h *Handler) save(ctx context.Context, entry *store.Media) error {
 	db := h.db.WithContext(ctx)
 	var existing store.Media
-	if db.Where("tmdb_id = ? AND media_type = ?", entry.TMDBId, entry.MediaType).First(&existing).Error == nil {
+	// A row that the admin matched belongs to its own video, so it is not shared.
+	if db.Where("tmdb_id = ? AND media_type = ? AND media_path NOT LIKE ?", entry.TMDBId, entry.MediaType, customPath+"%").First(&existing).Error == nil {
 		// backfill a row cached earlier with only search-level fields
 		entry.ID, entry.MediaPath = existing.ID, existing.MediaPath
-		entry.Edits = existing.Edits
+		entry.Edits, entry.Aliases = existing.Edits, existing.Aliases
 		savedEdits(*entry).applyColumns(entry)
-		return db.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Where("media_id = ?", existing.ID).Delete(&store.Tag{}).Error; err != nil {
-				return err
-			}
-			return tx.Save(entry).Error
-		})
+		return h.replace(ctx, entry)
 	}
 	err := db.Create(entry).Error
 	if err != nil && db.Where(byMediaPath, entry.MediaPath).First(&existing).Error == nil {
@@ -207,6 +217,16 @@ func (h *Handler) save(ctx context.Context, entry *store.Media) error {
 		return nil
 	}
 	return err
+}
+
+// replace saves a row together with its tags, and drops the tags it had.
+func (h *Handler) replace(ctx context.Context, entry *store.Media) error {
+	return h.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("media_id = ?", entry.ID).Delete(&store.Tag{}).Error; err != nil {
+			return err
+		}
+		return tx.Save(entry).Error
+	})
 }
 
 func mediaFromTMDB(d map[string]interface{}, id int, mt string) store.Media {

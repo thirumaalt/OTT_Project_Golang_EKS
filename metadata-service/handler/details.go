@@ -141,12 +141,34 @@ func (e Edits) on(d Details) Details {
 	return d
 }
 
+// customPath starts the media_path of a row that belongs to one video: TMDB doesn't know
+// it, or the admin chose its TMDB title by hand.
+const customPath = "custom://"
+
+// jsonText encodes strings, which can't fail.
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// aliases returns the names in ?title= and ?alias= as a JSON list for store.Media.
+func aliases(c *gin.Context) *string {
+	var names []string
+	for _, name := range append(c.QueryArray("alias"), c.Query("title")) {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	text := jsonText(names)
+	return &text
+}
+
 // unmatched is the row for a title that TMDB doesn't know. It is saved on the first edit.
 func unmatched(title string) store.Media {
-	b, _ := json.Marshal(gin.H{"title": title}) // a string always encodes
-	raw := string(b)
+	raw := jsonText(map[string]string{"title": title})
 	key := strings.ToLower(title)
-	return store.Media{MediaPath: "custom://" + key, Title: title, SearchKey: key, TMDBRaw: &raw}
+	return store.Media{MediaPath: customPath + key, Title: title, SearchKey: key, TMDBRaw: &raw}
 }
 
 // titleForEdit finds the title that ?title= names. It has answered when ok is false.
@@ -161,8 +183,7 @@ func (h *Handler) titleForEdit(c *gin.Context) (m store.Media, ok bool) {
 		return unmatched(title), true
 	}
 	if err != nil {
-		log.Printf("metadata: %q: %v", title, err)
-		c.JSON(http.StatusBadGateway, gin.H{"error": "TMDB can't be reached, please try again"})
+		tmdbDown(c, err)
 		return m, false
 	}
 	return m, true
@@ -208,7 +229,7 @@ func (h *Handler) SaveDetails(c *gin.Context) {
 	m.Description, m.PosterURL, m.Genre = tmdb.Description, tmdb.Poster, strings.Join(tmdb.Genres, ", ")
 	edits := editsFrom(want, tmdb)
 	edits.applyColumns(&m)
-	m.Edits = nil
+	m.Edits, m.Aliases = nil, aliases(c)
 	if edits != (Edits{}) {
 		b, err := json.Marshal(edits)
 		if err != nil {
@@ -239,8 +260,7 @@ func (h *Handler) GetPosters(c *gin.Context) {
 	if m.TMDBId != 0 {
 		var err error
 		if posters, err = fetchPosters(c.Request.Context(), m); err != nil {
-			log.Printf("metadata: %v", err)
-			c.JSON(http.StatusBadGateway, gin.H{"error": "TMDB can't be reached, please try again"})
+			tmdbDown(c, err)
 			return
 		}
 	}
