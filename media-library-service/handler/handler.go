@@ -23,10 +23,15 @@ import (
 type Handler struct {
 	scanner *scanner.Scanner
 	store   s3store.Store
+
+	userServiceURL string
 }
 
-func New(s *scanner.Scanner, store s3store.Store) *Handler {
-	return &Handler{scanner: s, store: store}
+func New(s *scanner.Scanner, store s3store.Store, userServiceURL string) *Handler {
+	if userServiceURL == "" {
+		userServiceURL = "http://user-service:8085"
+	}
+	return &Handler{scanner: s, store: store, userServiceURL: userServiceURL}
 }
 
 type LibraryResponse struct {

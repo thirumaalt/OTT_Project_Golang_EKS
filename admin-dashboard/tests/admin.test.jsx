@@ -18,7 +18,7 @@ beforeEach(() => {
         const reply = (status, body) => new Response(JSON.stringify(body), { status })
         if (url === '/api/admin/login') return reply(loginStatus, { token: 'admin-token', username: 'boss' })
         if (url === '/api/transcoding/status') return reply(200, { storage_type: 'local', queue })
-        if (url === '/api/cms/content') return reply(200, library)
+        if (url === '/api/cms/content?limit=500') return reply(200, library)
         return reply(404, {})
     })
 })

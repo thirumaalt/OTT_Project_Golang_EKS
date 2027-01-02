@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Upload from './pages/Upload'
 import Transcoding from './pages/Transcoding'
 import Library from './pages/Library'
+import Title from './pages/Title'
 
 function ProtectedRoute({ children }) {
     const { isAuthenticated } = useAuth()
@@ -70,6 +71,7 @@ function AdminLayout() {
                     <Route path="/upload" element={<Upload />} />
                     <Route path="/transcoding" element={<Transcoding />} />
                     <Route path="/library" element={<Library />} />
+                    <Route path="/title" element={<Title />} />
                 </Routes>
             </main>
         </div>

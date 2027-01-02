@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 	"github.com/myflix/api-gateway/proxy"
 )
@@ -14,7 +12,8 @@ func registerRoutes(r *gin.Engine) {
 	authURL := envURL("AUTH_BASE_URL", "http://auth-service:8083")
 	mediaURL := envURL("MEDIA_BASE_URL", "http://media-library-service:8001")
 	transcodingURL := envURL("TRANSCODING_BASE_URL", "http://transcoding-service:8092")
-	metadata := proxy.To(envURL("METADATA_BASE_URL", "http://metadata-service:8088") + "/api/metadata")
+	metadataURL := envURL("METADATA_BASE_URL", "http://metadata-service:8088")
+	metadata := proxy.To(metadataURL + "/api/metadata")
 	search := proxy.To(envURL("SEARCH_BASE_URL", "http://search-service:8095") + "/api/search")
 	recommendation := proxy.To(envURL("RECOMMENDATION_BASE_URL", "http://recommendation-service:8087") + "/api/recommendation")
 
@@ -42,9 +41,11 @@ func registerRoutes(r *gin.Engine) {
 	admin.POST("/api/transcoding/transcode", proxy.To(transcodingURL+"/transcode"))
 	admin.POST("/api/cms/upload", proxy.Upload(mediaURL+"/api/media/upload"))
 	admin.GET("/api/cms/content", proxy.To(mediaURL+"/api/media/library"))
-	admin.DELETE("/api/cms/content/*path", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"message": "deleted"})
-	})
+	admin.DELETE("/api/cms/content", proxy.To(mediaURL+"/api/media/library"))
+	details := proxy.To(metadataURL + "/api/metadata/details")
+	admin.GET("/api/cms/details", details)
+	admin.PUT("/api/cms/details", details)
+	admin.GET("/api/cms/posters", proxy.To(metadataURL+"/api/metadata/posters"))
 	admin.POST(metadataPath, metadata)
 	admin.PUT(metadataPath, metadata)
 	admin.DELETE(metadataPath, metadata)

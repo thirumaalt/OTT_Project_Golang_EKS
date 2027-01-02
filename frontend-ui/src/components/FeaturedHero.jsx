@@ -64,7 +64,7 @@ export default function FeaturedHero({ onPlay, onInfo }) {
             <div className="absolute inset-0 flex items-end px-4 md:px-12 pb-20">
                 <div className="max-w-2xl space-y-6 text-left">
                     <h1 className="text-5xl md:text-7xl font-bold text-white drop-shadow-lg">
-                        {featuredItem.title}
+                        {metadata?.myflix_title || featuredItem.title}
                     </h1>
 
                     {metadata?.overview && (

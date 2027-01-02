@@ -41,7 +41,7 @@ export default function Dashboard() {
 
             // Fetch library stats
             try {
-                const data = await api('/cms/content')
+                const data = await api('/cms/content?limit=500')
                 setStats(prev => ({ ...prev, totalVideos: data.total || 0 }))
                 const breakdown = { Movies: 0, TvShows: 0, Anime: 0 }
                 if (data.results) {

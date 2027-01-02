@@ -45,3 +45,32 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("traversal not rejected")
 	}
 }
+
+func TestDeleteStaysInsideRoot(t *testing.T) {
+	ctx := context.Background()
+	c, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "Movies/a.mp4"
+	if err := c.PutObject(ctx, key, strings.NewReader("x"), ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", ".", "../evil", "Movies/.."} {
+		if c.DeleteFolder(ctx, bad) == nil || c.DeleteObject(ctx, bad) == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if c.DeleteObject(ctx, "Movies") == nil {
+		t.Error("DeleteObject accepted a folder")
+	}
+	if !c.Exists(ctx, key) {
+		t.Fatal("the file is gone")
+	}
+	if err := c.DeleteFolder(ctx, "hls/missing"); err != nil {
+		t.Errorf("missing folder: %v", err)
+	}
+	if err := c.DeleteObject(ctx, key); err != nil || c.Exists(ctx, key) {
+		t.Errorf("delete: %v", err)
+	}
+}

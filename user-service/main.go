@@ -67,6 +67,8 @@ func main() {
 
 	u.GET("/trending", h.GetTrending)
 
+	u.DELETE("/media", h.ForgetMedia) // internal: media-library-service calls this when a video is deleted
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8085"

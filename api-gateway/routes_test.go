@@ -52,6 +52,9 @@ func TestRoutes(t *testing.T) {
 
 		{"viewer uploads", viewer, "POST /api/cms/upload", false, 403, ""},
 		{"viewer uploads, old address", viewer, "POST /api/media/upload", false, 404, ""},
+		{"viewer deletes a video", viewer, "DELETE /api/cms/content?path=a", false, 403, ""},
+		{"viewer deletes a video, service path", viewer, "DELETE /api/media/library?path=a", false, 404, ""},
+		{"viewer saves details", viewer, "PUT /api/cms/details?title=Up", false, 403, ""},
 		{"viewer transcodes", viewer, "POST /api/transcoding/transcode", false, 403, ""},
 		{"viewer reads the queue", viewer, "GET /api/transcoding/status", false, 403, ""},
 		{"viewer edits a title", viewer, "PUT /api/metadata/5", false, 403, ""},
@@ -65,7 +68,10 @@ func TestRoutes(t *testing.T) {
 		{"admin transcodes", admin, "POST /api/transcoding/transcode", false, 200, "POST /transcode x"},
 		{"admin edits a title", admin, "PUT /api/metadata/5", false, 200, "PUT /api/metadata/5 x"},
 		{"admin lists files", admin, "GET /api/cms/content", false, 200, "GET /api/media/library x"},
-		{"admin deletes a file", admin, "DELETE /api/cms/content/a", false, 200, ""},
+		{"admin deletes a video", admin, "DELETE /api/cms/content?path=a", false, 200, "DELETE /api/media/library x"},
+		{"admin reads details", admin, "GET /api/cms/details?title=Up", false, 200, "GET /api/metadata/details x"},
+		{"admin saves details", admin, "PUT /api/cms/details?title=Up", false, 200, "PUT /api/metadata/details x"},
+		{"admin picks a poster", admin, "GET /api/cms/posters?title=Up", false, 200, "GET /api/metadata/posters x"},
 		{"admin is not a viewer", admin, "GET /api/user/profiles", false, 401, ""},
 
 		{"admin login from outside", "", "POST /api/admin/login", true, 403, ""},

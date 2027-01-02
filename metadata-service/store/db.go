@@ -31,6 +31,9 @@ type Media struct {
 	// TMDBRaw holds the full TMDB detail payload (genres, runtime, credits,
 	// certifications, ...) exactly as the frontend consumes it.
 	TMDBRaw *string `gorm:"column:tmdb_raw;type:jsonb" json:"-"`
+	// Edits holds what the admin changed (see handler.Edits). It is kept apart from
+	// TMDBRaw, so fetching the title from TMDB again doesn't undo it.
+	Edits *string `gorm:"type:jsonb" json:"-"`
 }
 
 // Tag is a free-form label attached to a Media entry.

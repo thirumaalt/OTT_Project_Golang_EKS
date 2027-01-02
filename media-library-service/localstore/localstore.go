@@ -157,3 +157,33 @@ func (c *Client) Exists(ctx context.Context, key string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
 }
+
+// DeleteObject removes one file.
+func (c *Client) DeleteObject(ctx context.Context, key string) error {
+	p, err := c.path(key)
+	if err != nil {
+		return err
+	}
+	if st, err := os.Stat(p); err != nil || st.IsDir() {
+		return fmt.Errorf("deleting object: %q not found", key)
+	}
+	if err := os.Remove(p); err != nil {
+		return fmt.Errorf("deleting object: %w", err)
+	}
+	return nil
+}
+
+// DeleteFolder removes a folder with everything in it. It refuses Root itself.
+func (c *Client) DeleteFolder(ctx context.Context, folder string) error {
+	p, err := c.path(folder)
+	if err != nil {
+		return err
+	}
+	if p == c.Root {
+		return fmt.Errorf("deleting folder: invalid folder %q", folder)
+	}
+	if err := os.RemoveAll(p); err != nil {
+		return fmt.Errorf("deleting folder: %w", err)
+	}
+	return nil
+}

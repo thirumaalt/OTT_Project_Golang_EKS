@@ -13,6 +13,9 @@ type Store interface {
 	HeadObject(ctx context.Context, key string) (int64, error)
 	PutObject(ctx context.Context, key string, body io.Reader, contentType string) error
 	Exists(ctx context.Context, key string) bool
+	DeleteObject(ctx context.Context, key string) error
+	// DeleteFolder removes everything under "<folder>/". A missing folder is not an error.
+	DeleteFolder(ctx context.Context, folder string) error
 }
 
 var _ Store = (*Client)(nil)

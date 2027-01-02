@@ -9,12 +9,15 @@ import (
 	"github.com/myflix/media-library-service/s3store"
 )
 
+const masterPlaylist = "/master.m3u8"
+
 type MediaItem struct {
 	ID           string  `json:"id"`
 	Title        string  `json:"title"`
 	Category     string  `json:"category"`
 	Path         string  `json:"path"`
 	HLSUrl       *string `json:"hls_url,omitempty"`
+	Transcoded   bool    `json:"transcoded"`
 	Size         int64   `json:"size"`
 	ModifiedTime float64 `json:"modified_time"`
 }
@@ -151,7 +154,7 @@ func (s *Scanner) objectsToMediaItems(ctx context.Context, objects []s3store.Obj
 		itemID := strings.ReplaceAll(obj.Key, "/", "_")
 		title := cleanTitle(filename)
 
-		hlsKey := "hls/" + itemID + "/master.m3u8"
+		hlsKey := "hls/" + itemID + masterPlaylist
 		var hlsURL *string
 		if s.store.Exists(ctx, hlsKey) {
 			// Must be /api/media/hls/... to match api-gateway's registered
@@ -160,7 +163,7 @@ func (s *Scanner) objectsToMediaItems(ctx context.Context, objects []s3store.Obj
 			// there. Pre-existing bug, not introduced by this migration;
 			// nginx's /media/ proxy block forwards to api-gateway, but
 			// api-gateway only knows /api/media/*path.
-			url := "/api/media/hls/" + itemID + "/master.m3u8"
+			url := "/api/media/hls/" + itemID + masterPlaylist
 			hlsURL = &url
 		}
 
@@ -170,6 +173,7 @@ func (s *Scanner) objectsToMediaItems(ctx context.Context, objects []s3store.Obj
 			Category:     category,
 			Path:         obj.Key,
 			HLSUrl:       hlsURL,
+			Transcoded:   hlsURL != nil || s.transcodedLocally(ctx, obj.Key),
 			Size:         obj.Size,
 			ModifiedTime: float64(obj.ModifiedTime.Unix()),
 		})
@@ -210,6 +214,22 @@ func (s *Scanner) Search(ctx context.Context, query, category string) ([]MediaIt
 // there's one place to adjust if a media-root prefix is ever introduced.
 func (s *Scanner) GetMediaKey(relativePath string) string {
 	return strings.TrimPrefix(relativePath, "/")
+}
+
+// HLSFolders returns the folders that can hold a video's transcoded files. On S3 the
+// folder keeps the dot of the file name, on a local disk the transcoder replaces it.
+func HLSFolders(key string) []string {
+	id := strings.ReplaceAll(key, "/", "_")
+	return []string{"hls/" + id, "hls/" + strings.ReplaceAll(id, ".", "_")}
+}
+
+func (s *Scanner) transcodedLocally(ctx context.Context, key string) bool {
+	return s.store.Exists(ctx, HLSFolders(key)[1]+masterPlaylist)
+}
+
+// IsVideo reports whether the key names a video file, not one of its transcoded parts.
+func IsVideo(key string) bool {
+	return videoExtensions[strings.ToLower(path.Ext(key))] && !strings.HasPrefix(key, "hls/")
 }
 
 // GetHLSKey returns the S3 object key for an HLS segment/playlist file.

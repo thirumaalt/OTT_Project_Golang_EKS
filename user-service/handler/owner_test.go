@@ -46,6 +46,7 @@ func newTestRouter(t *testing.T) (*gin.Engine, sqlmock.Sqlmock) {
 	r.POST("/watchlist", h.AddToWatchlist)
 	r.DELETE("/watchlist", h.RemoveFromWatchlist)
 	r.GET("/watchlist", h.GetWatchlist)
+	r.DELETE("/media", h.ForgetMedia)
 	return r, mock
 }
 

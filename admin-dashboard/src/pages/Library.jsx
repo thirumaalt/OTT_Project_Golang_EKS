@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 
 export default function Library() {
@@ -12,7 +13,7 @@ export default function Library() {
     useEffect(() => {
         const fetchContent = async () => {
             try {
-                const data = await api('/cms/content')
+                const data = await api('/cms/content?limit=500')
                 // API returns { results: [{ path, size, modified_time }], total }
                 const items = (data.results || []).map(item => ({
                     key: item.path,
@@ -47,18 +48,6 @@ export default function Library() {
 
         setFilteredContent(result)
     }, [content, filterCategory, searchQuery])
-
-    const handleDelete = async (key) => {
-        if (!confirm(`Are you sure you want to PERMANENTLY delete "${key}"? This cannot be undone.`)) return
-
-        try {
-            await api(`/cms/content/${encodeURIComponent(key)}`, { method: 'DELETE' })
-            setContent(prev => prev.filter(item => item.key !== key))
-            alert('Content deleted successfully')
-        } catch (err) {
-            alert('Delete error: ' + err.message)
-        }
-    }
 
     if (loading) {
         return (
@@ -191,12 +180,12 @@ export default function Library() {
                                                     : 'N/A'}
                                             </td>
                                             <td className="p-4 text-right">
-                                                <button
-                                                    onClick={() => handleDelete(item.key)}
-                                                    className="px-4 py-2 bg-red-600/10 text-red-400 hover:bg-red-600 hover:text-white rounded-lg transition text-sm font-medium border border-transparent hover:border-red-500"
+                                                <Link
+                                                    to={`/title?path=${encodeURIComponent(item.key)}`}
+                                                    className="px-4 py-2 bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600 hover:text-white rounded-lg transition text-sm font-medium"
                                                 >
-                                                    Delete
-                                                </button>
+                                                    Manage
+                                                </Link>
                                             </td>
                                         </tr>
                                     )

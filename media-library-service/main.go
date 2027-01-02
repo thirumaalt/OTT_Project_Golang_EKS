@@ -72,7 +72,7 @@ func main() {
 	}
 
 	s := scanner.New(store)
-	h := handler.New(s, store)
+	h := handler.New(s, store, os.Getenv("USER_SERVICE_URL"))
 
 	shutdown := telemetry.InitTracer("media-library-service")
 	defer shutdown()
@@ -90,6 +90,7 @@ func main() {
 	media.GET("/stream", h.Stream)
 	media.GET("/hls/:file_id/*filepath", h.GetHLSFile)
 	media.POST("/upload", h.Upload)
+	media.DELETE("/library", h.Delete) // ?path=
 
 	port := os.Getenv("PORT")
 	if port == "" {

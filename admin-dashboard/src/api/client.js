@@ -23,11 +23,20 @@ export async function api(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-        const error = await res.text()
-        throw new Error(error || 'API Error')
+        const text = await res.text()
+        throw new Error(errorMessage(text) || `Error ${res.status}`)
     }
 
-    return res.json()
+    return res.status === 204 ? null : res.json()
+}
+
+// Services answer { "error": "..." }, proxies may answer plain text or HTML.
+function errorMessage(text) {
+    try {
+        return JSON.parse(text).error
+    } catch {
+        return ''
+    }
 }
 
 export { API_BASE }

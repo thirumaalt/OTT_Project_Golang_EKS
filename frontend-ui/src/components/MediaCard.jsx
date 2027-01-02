@@ -133,7 +133,7 @@ export default function MediaCard({ item, onInfo, onPlay, onRemove, inWatchlist:
         {/* Hover Overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
           <h3 className="text-white font-bold text-sm md:text-base mb-2 line-clamp-2">
-            {item.title || item.filename}
+            {metadata?.myflix_title || item.title || item.filename}
           </h3>
           <div className="flex items-center gap-2 text-xs text-gray-300">
             {metadata?.release_date && (

@@ -134,3 +134,29 @@ func (c *Client) Exists(ctx context.Context, key string) bool {
 	})
 	return err == nil
 }
+
+// DeleteObject removes one object.
+func (c *Client) DeleteObject(ctx context.Context, key string) error {
+	_, err := c.s3.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(c.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("deleting object: %w", err)
+	}
+	return nil
+}
+
+// DeleteFolder removes every object under "<folder>/".
+func (c *Client) DeleteFolder(ctx context.Context, folder string) error {
+	objects, err := c.ListObjects(ctx, folder+"/")
+	if err != nil {
+		return err
+	}
+	for _, obj := range objects {
+		if err := c.DeleteObject(ctx, obj.Key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
