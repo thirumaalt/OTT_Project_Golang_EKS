@@ -1,6 +1,6 @@
 # MyFlix for Android
 
-Login, profiles, browse, search and video playback, using the same API as the website.
+Login, profiles, browse, search, My List, recommendations and video playback, using the same API as the website.
 Kotlin, Jetpack Compose and Media3 (ExoPlayer). Runs on Android 7.0 (API 24) and newer.
 
 ## Run it
@@ -18,7 +18,7 @@ From a terminal, with the Android SDK installed:
 
 ## Server address
 
-The app talks to `https://www.myflixt.com`, set as `myflix.apiUrl` in `gradle.properties`.
+The app talks to `https://api.myflixt.com`, set as `myflix.apiUrl` in `gradle.properties`.
 For a local cluster (plain http works in debug builds only):
 
 ```bash
@@ -32,7 +32,8 @@ For a local cluster (plain http works in debug builds only):
 | `data/MyFlixApi.kt` | Every API call, and the login token |
 | `data/Session.kt` | Who is logged in, kept across restarts |
 | `ui/Root.kt` | Which screen shows when |
-| `ui/HomeScreen.kt` | Movies / TV Shows / Anime and Continue watching |
+| `ui/HomeScreen.kt` | Movies / TV Shows / Anime, Continue watching and recommendations |
+| `ui/MyListScreen.kt` | The saved titles of the profile |
 | `ui/SearchScreen.kt`, `ui/DetailScreen.kt` | Search, and the page for one title |
 | `ui/PlayerScreen.kt` | Playback, resume, and saving the position |
 | `src/test` | API tests, and a walk through the screens against a fake server |

@@ -40,6 +40,7 @@ fun MyFlixTheme(content: @Composable () -> Unit) {
 
 // Not private: the navigation library has to reach these classes.
 @Serializable internal object HomeRoute
+@Serializable internal object MyListRoute
 @Serializable internal object SearchRoute
 @Serializable internal data class DetailRoute(val title: String, val path: String, val hlsUrl: String?)
 @Serializable internal data class PlayerRoute(val title: String, val path: String, val hlsUrl: String?)
@@ -72,12 +73,17 @@ private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
         composable<HomeRoute> {
             HomeScreen(
                 api = app.api,
+                userId = session.userId,
                 profile = profile,
                 onOpen = openDetail,
+                onMyList = { nav.navigate(MyListRoute) },
                 onSearch = { nav.navigate(SearchRoute) },
                 onSwitchProfile = { app.session.update(session.copy(profile = null)) },
                 onLogout = { app.session.update(null) },
             )
+        }
+        composable<MyListRoute> {
+            MyListScreen(app.api, profile.id, onOpen = openDetail, onBack = { nav.back() })
         }
         composable<SearchRoute> {
             SearchScreen(app.api, onOpen = openDetail, onBack = { nav.back() })
@@ -86,6 +92,7 @@ private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
             val r = entry.toRoute<DetailRoute>()
             DetailScreen(
                 api = app.api,
+                profileId = profile.id,
                 video = Video(title = r.title, path = r.path, hlsUrl = r.hlsUrl),
                 onPlay = { nav.navigate(PlayerRoute(r.title, r.path, r.hlsUrl)) },
                 onBack = { nav.back() },

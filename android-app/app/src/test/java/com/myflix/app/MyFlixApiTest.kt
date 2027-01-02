@@ -125,6 +125,30 @@ class MyFlixApiTest {
         }
     }
 
+    @Test fun `the watchlist goes by profile`() = runBlocking {
+        loggedIn()
+        reply("""[{"id":1,"profileId":3,"mediaPath":"Movies/A & B.mp4"}]""")
+        reply("""{"id":2,"profileId":3,"mediaPath":"x"}""", 201)
+        server.enqueue(MockResponse.Builder().code(204).build())
+        assertEquals("Movies/A & B.mp4", api.watchlist(3).single().mediaPath)
+        api.addToWatchlist(3, "Movies/A & B.mp4")
+        api.removeFromWatchlist(3, "Movies/A & B.mp4")
+
+        assertEquals("/api/user/watchlist?profileId=3", server.takeRequest().target)
+        assertEquals("""{"profileId":3,"mediaPath":"Movies/A & B.mp4"}""", server.takeRequest().body?.utf8())
+        val delete = server.takeRequest()
+        assertEquals("DELETE", delete.method)
+        assertEquals("3", delete.url.queryParameter("profileId"))
+        assertEquals("Movies/A & B.mp4", delete.url.queryParameter("mediaPath"))
+    }
+
+    @Test fun `title keys match the website's`() {
+        assertEquals("casablanca", MyFlixApi.titleKey("Casablanca (1943)"))
+        assertEquals("casablanca", MyFlixApi.titleKey("casablanca.1943"))
+        assertEquals("1917", MyFlixApi.titleKey("1917"))
+        assertEquals("spidermannowayhome", MyFlixApi.titleKey("Spider-Man: No Way Home"))
+    }
+
     @Test fun `titles lose the extension and the year`() {
         assertEquals("Casablanca", MyFlixApi.titleFromPath("Movies/Casablanca (1943).mp4"))
         assertEquals("1917", MyFlixApi.titleFromPath("Movies/1917.mkv"))

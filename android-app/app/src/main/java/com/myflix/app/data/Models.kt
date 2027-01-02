@@ -45,6 +45,24 @@ data class SaveHistory(
     val totalDuration: Int,
 )
 
+/** One title on the profile's My List. */
+@Serializable
+data class WatchlistEntry(val profileId: Long, val mediaPath: String)
+
+@Serializable
+data class RecommendationPage(
+    val rows: List<RecommendationRow>? = null,
+    /** The AI answer is still being written: ask again later. */
+    val pending: Boolean = false,
+)
+
+@Serializable
+data class RecommendationRow(val key: String, val title: String, val items: List<RecommendedTitle>? = null)
+
+/** A title the service suggests. It names no file, so the app looks one up in the library. */
+@Serializable
+data class RecommendedTitle(val title: String, val reason: String? = null)
+
 /** metadata-service wraps the TMDB JSON as a string inside `data`. */
 @Serializable
 data class MetadataEnvelope(val data: String = "")

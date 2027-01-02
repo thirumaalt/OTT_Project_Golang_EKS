@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -39,9 +41,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.myflix.app.R
 import com.myflix.app.data.MyFlixApi
 import com.myflix.app.data.Profile
+import com.myflix.app.data.RecommendationPage
 import com.myflix.app.data.Video
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -56,6 +60,10 @@ enum class Category(val api: String, val label: String) {
 
 data class ContinueItem(val video: Video, val progress: Float)
 
+data class Suggestion(val video: Video, val reason: String?)
+
+data class SuggestionRow(val key: String, val title: String, val items: List<Suggestion>)
+
 data class HomeState(
     val category: Category = Category.Movies,
     val videos: List<Video> = emptyList(),
@@ -63,23 +71,31 @@ data class HomeState(
     val loading: Boolean = false,
     val error: String? = null,
     val continueWatching: List<ContinueItem> = emptyList(),
+    val suggestions: List<SuggestionRow> = emptyList(),
 ) {
     val hasMore: Boolean get() = total == null || videos.size < total
 }
 
-class HomeViewModel(private val api: MyFlixApi, private val profileId: Long) : ViewModel() {
+class HomeViewModel(
+    private val api: MyFlixApi,
+    private val userId: Long,
+    private val profileId: Long,
+) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state
     private var pageJob: Job? = null
 
     init {
         loadMore()
+        loadSuggestions()
     }
 
     fun select(category: Category) {
         if (category == _state.value.category) return
         pageJob?.cancel()
-        _state.update { HomeState(category = category, continueWatching = it.continueWatching) }
+        _state.update {
+            HomeState(category, continueWatching = it.continueWatching, suggestions = it.suggestions)
+        }
         loadMore()
     }
 
@@ -127,10 +143,58 @@ class HomeViewModel(private val api: MyFlixApi, private val profileId: Long) : V
         }
     }
 
+    /** The website's rule: normal rows at once, and the AI row in front of them when it is ready. */
+    private fun loadSuggestions() {
+        viewModelScope.launch {
+            val files = orNull { api.wholeLibrary() }.orEmpty().associateByFirst { MyFlixApi.titleKey(it.title) }
+            if (files.isEmpty()) return@launch
+
+            launch {
+                val rows = orNull { api.recommendations(userId) }?.toRows(files).orEmpty()
+                    .filter { it.key != "recent" } // the same as "Continue watching"
+                _state.update { s -> s.copy(suggestions = merge(s.suggestions.filter { it.key == AI }, rows)) }
+            }
+            launch {
+                repeat(AI_TRIES) {
+                    val page = orNull { api.aiRecommendations(userId) } ?: return@launch
+                    val rows = page.toRows(files).filter { it.key == AI }
+                    _state.update { s -> s.copy(suggestions = merge(rows, s.suggestions.filter { it.key != AI })) }
+                    if (!page.pending) return@launch
+                    delay(10_000)
+                }
+            }
+        }
+    }
+
+    private fun merge(ai: List<SuggestionRow>, rest: List<SuggestionRow>) =
+        ai + if (ai.isEmpty()) rest else rest.filter { it.key != "because" }
+
+    /** Keeps only titles we have a file for. */
+    private fun RecommendationPage.toRows(files: Map<String, Video>): List<SuggestionRow> =
+        rows.orEmpty().distinctBy { it.key }.map { row ->
+            val items = row.items.orEmpty()
+                .mapNotNull { t -> files[MyFlixApi.titleKey(t.title)]?.let { Suggestion(it, t.reason?.ifBlank { null }) } }
+                .distinctBy { it.video.path }
+            SuggestionRow(row.key, row.title, items)
+        }.filter { it.items.isNotEmpty() }
+
+    /** Suggestions are an extra: when they fail, the rows just don't show. */
+    private suspend fun <T> orNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     private companion object {
         const val PAGE = 36
+        const val AI = "ai"
+        const val AI_TRIES = 7
     }
 }
+
+private fun <K, V> List<V>.associateByFirst(key: (V) -> K): Map<K, V> = asReversed().associateBy(key)
 
 /** Past this share of the running time a video counts as watched. */
 const val FINISHED = 0.95
@@ -139,13 +203,15 @@ const val FINISHED = 0.95
 @Composable
 fun HomeScreen(
     api: MyFlixApi,
+    userId: Long,
     profile: Profile,
     onOpen: (Video) -> Unit,
+    onMyList: () -> Unit,
     onSearch: () -> Unit,
     onSwitchProfile: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    val model = viewModel(key = "home-${profile.id}") { HomeViewModel(api, profile.id) }
+    val model = viewModel(key = "home-${profile.id}") { HomeViewModel(api, userId, profile.id) }
     val state by model.state.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(model) {
@@ -160,6 +226,7 @@ fun HomeScreen(
                     Text("MyFlix", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 },
                 actions = {
+                    IconAction(R.drawable.ic_heart, "My List", onMyList)
                     IconAction(R.drawable.ic_search, "Search", onSearch)
                     Box {
                         var open by remember { mutableStateOf(false) }
@@ -183,7 +250,7 @@ fun HomeScreen(
             when {
                 state.videos.isEmpty() && error != null -> Message(error, onRetry = model::loadMore)
                 state.videos.isEmpty() && state.total == null -> Loading()
-                state.videos.isEmpty() && state.continueWatching.isEmpty() ->
+                state.videos.isEmpty() && state.continueWatching.isEmpty() && state.suggestions.isEmpty() ->
                     Message("Nothing in ${state.category.label} yet.")
                 else -> VideoGrid(api, state, onOpen, model::loadMore)
             }
@@ -201,14 +268,36 @@ private fun VideoGrid(api: MyFlixApi, state: HomeState, onOpen: (Video) -> Unit,
     ) {
         if (state.continueWatching.isNotEmpty()) {
             item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Continue watching", style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(state.continueWatching, key = { it.video.path }) { item ->
-                            VideoCard(api, item.video, Modifier.width(110.dp), item.progress) { onOpen(item.video) }
+                Shelf("Continue watching") {
+                    items(state.continueWatching, key = { it.video.path }) { item ->
+                        VideoCard(api, item.video, Modifier.width(110.dp), item.progress) { onOpen(item.video) }
+                    }
+                }
+            }
+        }
+        state.suggestions.forEach { row ->
+            item(key = "row-${row.key}", span = { GridItemSpan(maxLineSpan) }) {
+                Shelf(row.title) {
+                    items(row.items, key = { it.video.path }) { item ->
+                        Column(Modifier.width(if (item.reason == null) 110.dp else 150.dp)) {
+                            VideoCard(api, item.video) { onOpen(item.video) }
+                            item.reason?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (state.continueWatching.isNotEmpty() || state.suggestions.isNotEmpty()) {
+            item(key = "all", span = { GridItemSpan(maxLineSpan) }) {
+                Text("All ${state.category.label}", style = MaterialTheme.typography.titleMedium)
             }
         }
         items(state.videos, key = { it.path }) { video ->
@@ -226,5 +315,14 @@ private fun VideoGrid(api: MyFlixApi, state: HomeState, onOpen: (Video) -> Unit,
                 }
             }
         }
+    }
+}
+
+/** A titled row that scrolls sideways. */
+@Composable
+private fun Shelf(title: String, content: LazyListScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }

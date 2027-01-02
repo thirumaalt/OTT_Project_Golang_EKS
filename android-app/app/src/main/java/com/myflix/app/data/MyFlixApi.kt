@@ -1,6 +1,7 @@
 package com.myflix.app.data
 
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,21 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
     suspend fun search(query: String): List<Video> =
         get<VideoPage>("api/media/search", "q" to query, "limit" to "50").results.orEmpty()
 
+    @Volatile private var libraryCache: List<Video>? = null
+
+    /** Every file in all categories, fetched once per app start. */
+    suspend fun wholeLibrary(): List<Video> {
+        libraryCache?.let { return it }
+        val all = mutableListOf<Video>()
+        do {
+            val page = get<VideoPage>("api/media/library", "limit" to "500", "offset" to all.size.toString())
+            val batch = page.results.orEmpty()
+            all += batch
+        } while (batch.isNotEmpty() && all.size < page.total)
+        if (all.isNotEmpty()) libraryCache = all
+        return all
+    }
+
     private val metadataCache = ConcurrentHashMap<String, Metadata>()
 
     /** Poster, description and cast. Returns null when TMDB does not know the title. */
@@ -101,6 +117,30 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
             "userId" to userId.toString(), "contentId" to contentId.toString(),
         )
     }
+
+    // ── My List ─────────────────────────────────────────────────────────────
+
+    // user-service keeps the list per profile, not per user.
+    suspend fun watchlist(profileId: Long): List<WatchlistEntry> =
+        get("api/user/watchlist", "profileId" to profileId.toString())
+
+    suspend fun addToWatchlist(profileId: Long, mediaPath: String) {
+        send("api/user/watchlist", json.encodeToString(WatchlistEntry(profileId, mediaPath)).toRequestBody(JSON))
+    }
+
+    suspend fun removeFromWatchlist(profileId: Long, mediaPath: String) {
+        val url = url("api/user/watchlist", "profileId" to profileId.toString(), "mediaPath" to mediaPath)
+        call(Request.Builder().url(url).delete().build())
+    }
+
+    // ── Recommendations ─────────────────────────────────────────────────────
+
+    suspend fun recommendations(userId: Long): RecommendationPage =
+        get("api/recommendation/home", "userId" to userId.toString())
+
+    /** The rows picked by the AI model. The first answer can take a while, see [RecommendationPage.pending]. */
+    suspend fun aiRecommendations(userId: Long): RecommendationPage =
+        get("api/recommendation/ai/home", "userId" to userId.toString())
 
     // ── Playback ────────────────────────────────────────────────────────────
 
@@ -161,6 +201,17 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
         /** "Movies/Casablanca (1943).mp4" -> "Casablanca", the same clean-up the website does. */
         fun titleFromPath(path: String): String =
             lookupTitle(path.substringAfterLast('/').replace(EXTENSION, ""))
+
+        private val YEAR_IN_BRACKETS = Regex("""[(\[]\s*(19|20)\d{2}\s*[)\]]""")
+        private val YEAR_LAST = Regex("""[\s._-]+(19|20)\d{2}\s*$""")
+        private val NOT_ALPHANUMERIC = Regex("[^a-z0-9]+")
+
+        /** "Casablanca (1943)" and "casablanca.1943" -> "casablanca", to match titles to files. */
+        fun titleKey(title: String): String {
+            val s = title.lowercase(Locale.ROOT).replace(YEAR_IN_BRACKETS, " ")
+            val noYear = s.replace(YEAR_LAST, "").replace(NOT_ALPHANUMERIC, "")
+            return noYear.ifEmpty { s.replace(NOT_ALPHANUMERIC, "") }
+        }
 
         /** Drops a trailing year, but keeps titles that are only a year, such as "1917". */
         fun lookupTitle(title: String): String =
