@@ -4,6 +4,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,12 +17,18 @@ var proxyClient = &http.Client{
 	Timeout:   30 * time.Second,
 }
 
+// escapePath encodes the path again, because gin has already decoded it. Without
+// this, %3F in a path turns into "?" and adds query params nobody checked.
+func escapePath(path string) string {
+	return (&url.URL{Path: path}).EscapedPath()
+}
+
 // To returns a gin handler that reverse-proxies to the given base URL.
 func To(baseURL string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Extract the wildcard path from gin's *path param
 		path := c.Param("path")
-		target := strings.TrimRight(baseURL, "/") + path
+		target := strings.TrimRight(baseURL, "/") + escapePath(path)
 		if q := c.Request.URL.RawQuery; q != "" {
 			target += "?" + q
 		}
@@ -33,7 +40,7 @@ func To(baseURL string) gin.HandlerFunc {
 func MediaProxy(baseURL string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Param("path")
-		target := strings.TrimRight(baseURL, "/") + path
+		target := strings.TrimRight(baseURL, "/") + escapePath(path)
 		if q := c.Request.URL.RawQuery; q != "" {
 			target += "?" + q
 		}

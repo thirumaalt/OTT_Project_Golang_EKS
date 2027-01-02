@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/grafana/pyroscope-go"
@@ -75,6 +76,16 @@ func main() {
 	log.Fatal(r.Run(":" + port))
 }
 
+// callerID returns the logged-in user's id, or 0 when there is none. api-gateway
+// sets X-User-Id from the login token and drops any value the client sends.
+func callerID(c *gin.Context) uint {
+	id, err := strconv.ParseUint(c.GetHeader("X-User-Id"), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return uint(id)
+}
+
 // createOrderReq is the request body for POST /api/payment/create-order.
 // userId and planId are captured here so capturePayment can forward them.
 type createOrderReq struct {
@@ -87,6 +98,11 @@ func createOrder(c *gin.Context) {
 	var req createOrderReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if req.UserID != callerID(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "not allowed"})
 		return
 	}
 
@@ -110,7 +126,7 @@ func capturePayment(c *gin.Context) {
 	}
 
 	var order PaymentOrder
-	if err := db.WithContext(c.Request.Context()).First(&order, "id = ?", orderID).Error; err != nil {
+	if err := db.WithContext(c.Request.Context()).First(&order, "id = ? AND user_id = ?", orderID, callerID(c)).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
 		return
 	}
@@ -159,7 +175,7 @@ func notifySubscriptionService(ctx context.Context, userID uint, planID string) 
 
 func getStatus(c *gin.Context) {
 	var order PaymentOrder
-	if err := db.WithContext(c.Request.Context()).First(&order, "id = ?", c.Param("orderId")).Error; err != nil {
+	if err := db.WithContext(c.Request.Context()).First(&order, "id = ? AND user_id = ?", c.Param("orderId"), callerID(c)).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
 		return
 	}

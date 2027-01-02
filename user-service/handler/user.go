@@ -17,6 +17,10 @@ func New(db *gorm.DB) *Handler { return &Handler{db: db} }
 // ── Users ────────────────────────────────────────────────────────────────────
 
 func (h *Handler) CreateUser(c *gin.Context) {
+	if callerID(c) != 0 { // sign-up goes through auth-service, never through the gateway
+		c.JSON(http.StatusForbidden, gin.H{"error": "not allowed"})
+		return
+	}
 	var u store.User
 	if err := c.ShouldBindJSON(&u); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -33,6 +37,9 @@ func (h *Handler) GetUser(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		return
+	}
+	if !isCaller(c, uint(id)) {
 		return
 	}
 	var u store.User
@@ -59,6 +66,11 @@ func (h *Handler) GetByUsername(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		return
 	}
+	// auth-service calls this without a user id. Anyone else may only look up themselves.
+	if me := callerID(c); me != 0 && me != u.ID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		return
+	}
 	c.JSON(http.StatusOK, u)
 }
 
@@ -74,6 +86,9 @@ func (h *Handler) CreateProfile(c *gin.Context) {
 	var req createProfileReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if !isCaller(c, req.UserID) {
 		return
 	}
 	// Verify user exists
@@ -96,6 +111,9 @@ func (h *Handler) GetProfiles(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "userId query param required"})
 		return
 	}
+	if !isCaller(c, uint(userID)) {
+		return
+	}
 	var profiles []store.Profile
 	h.db.WithContext(c.Request.Context()).Where("user_id = ?", userID).Find(&profiles)
 	c.JSON(http.StatusOK, profiles)
@@ -104,7 +122,7 @@ func (h *Handler) GetProfiles(c *gin.Context) {
 func (h *Handler) GetProfile(c *gin.Context) {
 	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
 	var p store.Profile
-	if err := h.db.WithContext(c.Request.Context()).First(&p, id).Error; err != nil {
+	if err := h.db.WithContext(c.Request.Context()).Where("user_id = ?", callerID(c)).First(&p, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
 		return
 	}
@@ -113,6 +131,9 @@ func (h *Handler) GetProfile(c *gin.Context) {
 
 func (h *Handler) DeleteProfile(c *gin.Context) {
 	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	if !h.ownsProfile(c, uint(id)) {
+		return
+	}
 	h.db.WithContext(c.Request.Context()).Delete(&store.Profile{}, id)
 	c.Status(http.StatusNoContent)
 }
@@ -125,6 +146,10 @@ func (h *Handler) SaveHistory(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !h.ownsProfile(c, wh.ProfileID) {
+		return
+	}
+	wh.ID = 0 // the database picks the id
 	wh.LastWatched = time.Now()
 
 	var existing store.WatchHistory
@@ -147,6 +172,9 @@ func (h *Handler) GetHistory(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "profileId query param required"})
 		return
 	}
+	if !h.ownsProfile(c, uint(profileID)) {
+		return
+	}
 	var history []store.WatchHistory
 	h.db.WithContext(c.Request.Context()).Where("profile_id = ?", profileID).Order("last_watched desc").Find(&history)
 	c.JSON(http.StatusOK, history)
@@ -160,6 +188,10 @@ func (h *Handler) AddToWatchlist(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !h.ownsProfile(c, wl.ProfileID) {
+		return
+	}
+	wl.ID = 0 // the database picks the id
 	var existing store.Watchlist
 	if err := h.db.WithContext(c.Request.Context()).Where("profile_id = ? AND media_path = ?", wl.ProfileID, wl.MediaPath).First(&existing).Error; err == nil {
 		c.JSON(http.StatusOK, existing) // already in list
@@ -172,6 +204,9 @@ func (h *Handler) AddToWatchlist(c *gin.Context) {
 func (h *Handler) RemoveFromWatchlist(c *gin.Context) {
 	profileID, _ := strconv.ParseUint(c.Query("profileId"), 10, 64)
 	mediaPath := c.Query("mediaPath")
+	if !h.ownsProfile(c, uint(profileID)) {
+		return
+	}
 	h.db.WithContext(c.Request.Context()).Where("profile_id = ? AND media_path = ?", profileID, mediaPath).Delete(&store.Watchlist{})
 	c.Status(http.StatusNoContent)
 }
@@ -180,6 +215,9 @@ func (h *Handler) GetWatchlist(c *gin.Context) {
 	profileID, err := strconv.ParseUint(c.Query("profileId"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "profileId query param required"})
+		return
+	}
+	if !h.ownsProfile(c, uint(profileID)) {
 		return
 	}
 	var list []store.Watchlist
