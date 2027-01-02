@@ -3,6 +3,7 @@ module github.com/myflix/user-service
 go 1.26.0
 
 require (
+	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/gin-gonic/gin v1.10.0
 	github.com/grafana/pyroscope-go v1.3.1
 	github.com/prometheus/client_golang v1.23.2
