@@ -65,8 +65,8 @@ export default function VideoPlayer({ src, title, onClose, itemPath }) {
         body: {
           profileId: activeProfile.id,
           mediaPath: itemPath,
-          progressSeconds: current,
-          totalDuration: total
+          progressSeconds: Math.floor(current),
+          totalDuration: Math.floor(total) || 0
         }
       }).catch(console.error);
     }

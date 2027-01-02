@@ -6,7 +6,7 @@ export default function MediaCard({ item, onInfo, onPlay, onRemove, inWatchlist:
   const [metadata, setMetadata] = useState(item.metadata || null);
   const [inWatchlist, setInWatchlist] = useState(initialInWatchlist || false);
   const [loading, setLoading] = useState(false);
-  const { user } = useAuth();
+  const { activeProfile } = useAuth();
 
   useEffect(() => {
     if (item.metadata) {
@@ -42,11 +42,11 @@ export default function MediaCard({ item, onInfo, onPlay, onRemove, inWatchlist:
   // Check if in watchlist
   useEffect(() => {
     if (initialInWatchlist !== undefined) return;
-    if (!user) return;
+    if (!activeProfile) return;
 
     const checkWatchlist = async () => {
       try {
-        const watchlist = await api(`/user/watchlist?userId=${user.id}`);
+        const watchlist = await api(`/user/watchlist?profileId=${activeProfile.id}`);
         const isInList = watchlist.some(w => w.mediaPath === item.path);
         setInWatchlist(isInList);
       } catch (e) {
@@ -55,17 +55,17 @@ export default function MediaCard({ item, onInfo, onPlay, onRemove, inWatchlist:
     };
 
     checkWatchlist();
-  }, [user, item.path, initialInWatchlist]);
+  }, [activeProfile, item.path, initialInWatchlist]);
 
   const toggleWatchlist = async (e) => {
     e.stopPropagation();
-    if (!user || loading) return;
+    if (!activeProfile || loading) return;
 
     setLoading(true);
     try {
       if (inWatchlist) {
         // Remove from watchlist
-        await api(`/user/watchlist?userId=${user.id}&mediaPath=${encodeURIComponent(item.path)}`, {
+        await api(`/user/watchlist?profileId=${activeProfile.id}&mediaPath=${encodeURIComponent(item.path)}`, {
           method: "DELETE"
         });
         setInWatchlist(false);
@@ -75,7 +75,7 @@ export default function MediaCard({ item, onInfo, onPlay, onRemove, inWatchlist:
         await api("/user/watchlist", {
           method: "POST",
           body: {
-            userId: user.id,
+            profileId: activeProfile.id,
             mediaPath: item.path
           }
         });

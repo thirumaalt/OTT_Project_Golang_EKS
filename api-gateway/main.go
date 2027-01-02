@@ -70,6 +70,7 @@ func main() {
     // Prometheus metrics endpoint
     r.GET("/metrics", gin.WrapH(promhttp.Handler()))
     r.Use(corsMiddleware())
+    r.Use(dropClientUserID())
 
     // Health
     r.GET("/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
@@ -79,7 +80,7 @@ func main() {
     r.Any("/api/auth/*path", proxy.To(envURL("AUTH_BASE_URL", "http://auth-service:8083")+"/api/auth"))
 
     // Protected routes
-    protected := r.Group("/", authMiddleware())
+    protected := r.Group("/", authMiddleware(), ownDataOnly())
     protected.Any("/api/user/*path", proxy.To(envURL("USER_BASE_URL", "http://user-service:8085")+"/api/user"))
     protected.Any("/api/interaction/*path", proxy.To(envURL("INTERACTION_BASE_URL", "http://interaction-service:8089")+"/api/interaction"))
     protected.Any("/api/payment/*path", proxy.To(envURL("PAYMENT_BASE_URL", "http://payment-service:8091")+"/api/payment"))
@@ -211,7 +212,7 @@ func authMiddleware() gin.HandlerFunc {
             c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization token"})
             return
         }
-        _, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
+        token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
             if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
                 return nil, jwt.ErrSignatureInvalid
             }
@@ -221,6 +222,12 @@ func authMiddleware() gin.HandlerFunc {
             c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token: " + err.Error()})
             return
         }
+        userID, ok := tokenUserID(token)
+        if !ok {
+            c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+            return
+        }
+        c.Set("userId", userID)
         c.Next()
     }
 }
