@@ -36,11 +36,21 @@ import com.myflix.app.data.Metadata
 import com.myflix.app.data.MyFlixApi
 import com.myflix.app.data.Video
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 fun friendly(e: Throwable): String = when (e) {
     is ApiException -> "The server returned an error (${e.status})."
     is IOException -> "Can't reach MyFlix. Check your connection."
     else -> "Something went wrong."
+}
+
+/** For extras that a screen can do without: null when the call fails. */
+suspend fun <T> quietly(block: suspend () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
 }
 
 @Composable

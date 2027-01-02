@@ -1,6 +1,6 @@
 # MyFlix for Android
 
-Login, profiles, browse, search, My List, recommendations and video playback, using the same API as the website.
+Sign-up, profiles, browse, search, My List, recommendations and video playback, using the same API as the website.
 Kotlin, Jetpack Compose and Media3 (ExoPlayer). Runs on Android 7.0 (API 24) and newer.
 
 ## Run it
@@ -35,7 +35,8 @@ For a local cluster (plain http works in debug builds only):
 | `ui/HomeScreen.kt` | Movies / TV Shows / Anime, Continue watching and recommendations |
 | `ui/MyListScreen.kt` | The saved titles of the profile |
 | `ui/SearchScreen.kt`, `ui/DetailScreen.kt` | Search, and the page for one title |
-| `ui/PlayerScreen.kt` | Playback, resume, and saving the position |
+| `ui/PlayerScreen.kt` | Playback, resume, quality, subtitles, and saving the position |
+| `ui/PictureInPicture.kt` | The small floating window |
 | `src/test` | API tests, and a walk through the screens against a fake server |
 
 ## Good to know

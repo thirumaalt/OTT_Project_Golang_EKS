@@ -4,10 +4,15 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -33,43 +38,95 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // The default of 5 would let a screen full of poster lookups hold up everything else.
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .addInterceptor(AuthInterceptor())
         .build()
 
     // ── Login and profiles ──────────────────────────────────────────────────
 
     suspend fun login(username: String, password: String) {
-        val res = post<LoginRequest, LoginResponse>("api/auth/login", LoginRequest(username, password))
-        session.update(SessionState(res.token, res.userId, res.username))
+        val res = requestToken(username, password)
+        // Same person after the session ran out: go straight back to their profile.
+        val profile = session.expired?.takeIf { it.userId == res.userId }?.profile
+        session.update(SessionState(res.token, res.userId, res.username, profile))
     }
+
+    /** Creates the account and its first profile, then logs in. */
+    suspend fun signUp(name: String, email: String, password: String) {
+        // Like the website, the email doubles as the username.
+        send("api/auth/register", json.encodeToString(RegisterRequest(email, email, password)).toRequestBody(JSON))
+        val res = requestToken(email, password)
+        val profile = try {
+            createProfile(res.userId, name, res.token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // the account works; the profile screen can add one
+        }
+        session.update(SessionState(res.token, res.userId, res.username, profile))
+    }
+
+    private suspend fun requestToken(username: String, password: String): LoginResponse =
+        post("api/auth/login", LoginRequest(username, password))
 
     suspend fun profiles(userId: Long): List<Profile> =
         get("api/user/profiles", "userId" to userId.toString())
 
-    suspend fun createProfile(userId: Long, name: String): Profile {
+    suspend fun deleteProfile(id: Long) {
+        call(Request.Builder().url(url("api/user/profiles/$id")).delete().build())
+    }
+
+    /** Pass [token] only while signing up, before there is a session. */
+    suspend fun createProfile(userId: Long, name: String, token: String? = null): Profile {
         val avatar = "https://ui-avatars.com/api/".toHttpUrl().newBuilder()
             .addQueryParameter("name", name)
             .addQueryParameter("background", "random")
             .build().toString()
-        return post("api/user/profiles", NewProfile(userId, name, avatar))
+        val request = Request.Builder().url(url("api/user/profiles"))
+            .post(json.encodeToString(NewProfile(userId, name, avatar)).toRequestBody(JSON))
+        if (token != null) request.header("Authorization", "Bearer $token")
+        return json.decodeFromString(call(request.build()))
     }
 
     // ── Browse and search ───────────────────────────────────────────────────
 
-    suspend fun library(category: String, offset: Int, limit: Int): VideoPage = get(
+    suspend fun library(category: String, sort: String, offset: Int, limit: Int): VideoPage = get(
         "api/media/library",
         "category" to category,
-        "sort" to "date_desc",
+        "sort" to sort,
         "limit" to limit.toString(),
         "offset" to offset.toString(),
     )
 
-    suspend fun search(query: String): List<Video> =
-        get<VideoPage>("api/media/search", "q" to query, "limit" to "50").results.orEmpty()
+    suspend fun search(query: String, category: String? = null): List<Video> {
+        val filter = if (category == null) emptyArray() else arrayOf("category" to category)
+        return get<VideoPage>("api/media/search", "q" to query, "limit" to "50", *filter).results.orEmpty()
+    }
+
+    /** Titles that fit a description, such as "space survival". Uses the website's cut-off. */
+    suspend fun searchByMeaning(query: String): List<Video> {
+        val hits = get<List<SemanticHit>?>("api/search/semantic", "q" to query, "limit" to "20").orEmpty()
+        return filesFor(hits.filter { it.score >= 0.5 }.map { it.title })
+    }
+
+    private suspend fun filesFor(titles: List<String>): List<Video> {
+        val files = libraryByTitle()
+        return titles.mapNotNull { files[titleKey(it)] }.distinctBy { it.path }
+    }
+
+    /** Matches titles from other services to files. The first file wins, as on the website. */
+    suspend fun libraryByTitle(): Map<String, Video> =
+        wholeLibrary().asReversed().associateBy { titleKey(it.title) }
+
+    /** The next [wholeLibrary] asks the server again. */
+    fun forgetLibrary() {
+        libraryCache = null
+    }
 
     @Volatile private var libraryCache: List<Video>? = null
 
-    /** Every file in all categories, fetched once per app start. */
+    /** Every file in all categories. Kept until [forgetLibrary]. */
     suspend fun wholeLibrary(): List<Video> {
         libraryCache?.let { return it }
         val all = mutableListOf<Video>()
@@ -103,11 +160,15 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
 
     // ── Watch history ───────────────────────────────────────────────────────
 
-    suspend fun history(profileId: Long): List<HistoryEntry> =
+    /** Makes a read wait for a save in progress, so a screen never shows the old position. */
+    private val historyLock = Mutex()
+
+    suspend fun history(profileId: Long): List<HistoryEntry> = historyLock.withLock {
         get("api/user/history", "profileId" to profileId.toString())
+    }
 
     suspend fun saveProgress(entry: SaveHistory) {
-        send("api/user/history", json.encodeToString(entry).toRequestBody(JSON))
+        historyLock.withLock { send("api/user/history", json.encodeToString(entry).toRequestBody(JSON)) }
     }
 
     /** Feeds the recommendations, like the website does on play. */
@@ -137,6 +198,10 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
 
     suspend fun recommendations(userId: Long): RecommendationPage =
         get("api/recommendation/home", "userId" to userId.toString())
+
+    /** More like this one. [contentId] is [Metadata.myflixId]. */
+    suspend fun similar(contentId: Long): List<Video> =
+        filesFor(get<List<RecommendedTitle>?>("api/recommendation/similar/$contentId").orEmpty().map { it.title })
 
     /** The rows picked by the AI model. The first answer can take a while, see [RecommendationPage.pending]. */
     suspend fun aiRecommendations(userId: Long): RecommendationPage =
@@ -170,12 +235,24 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
     private suspend fun send(path: String, body: RequestBody, vararg query: Pair<String, String>): String =
         call(Request.Builder().url(url(path, *query)).post(body).build())
 
-    private suspend fun call(request: Request): String = runInterruptible(Dispatchers.IO) {
-        http.newCall(request).execute().use { res ->
-            val text = res.body.string()
-            if (!res.isSuccessful) throw ApiException(res.code, text.take(200))
-            text
-        }
+    /** Leaving a screen cancels its coroutine, and that drops the request at once. */
+    private suspend fun call(request: Request): String = suspendCancellableCoroutine { waiting ->
+        val call = http.newCall(request)
+        waiting.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(e)
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching {
+                    response.use {
+                        val text = it.body.string()
+                        if (!it.isSuccessful) throw ApiException(it.code, text.take(200))
+                        text
+                    }
+                }
+                waiting.resumeWith(result)
+            }
+        })
     }
 
     private inner class AuthInterceptor : Interceptor {
@@ -188,7 +265,7 @@ class MyFlixApi(baseUrl: String, private val session: Session) {
             val res = chain.proceed(request.newBuilder().header("Authorization", "Bearer $token").build())
             // Tokens last 24 hours. When ours is refused, go back to the login screen,
             // unless someone has already logged in again meanwhile.
-            if (res.code == 401 && session.state.value?.token == token) session.update(null)
+            if (res.code == 401 && session.state.value?.token == token) session.expire()
             return res
         }
     }

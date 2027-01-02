@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 data class LoginRequest(val username: String, val password: String)
 
 @Serializable
+data class RegisterRequest(val username: String, val email: String, val password: String)
+
+@Serializable
 data class LoginResponse(val token: String, val userId: Long, val username: String)
 
 @Serializable
@@ -34,7 +37,16 @@ data class HistoryEntry(
     val mediaPath: String,
     val progressSeconds: Int = 0,
     val totalDuration: Int = 0,
-)
+) {
+    /** Where to carry on, or null when it was barely started or already finished. */
+    val resumePoint: Int?
+        get() = progressSeconds.takeIf { it > 10 && it < totalDuration * FINISHED }
+
+    companion object {
+        /** Past this share of the running time a video counts as watched. */
+        const val FINISHED = 0.95
+    }
+}
 
 /** user-service stores whole seconds and rejects decimals. */
 @Serializable
@@ -62,6 +74,10 @@ data class RecommendationRow(val key: String, val title: String, val items: List
 /** A title the service suggests. It names no file, so the app looks one up in the library. */
 @Serializable
 data class RecommendedTitle(val title: String, val reason: String? = null)
+
+/** A search-by-meaning hit. Weak hits come back too, so check the score. */
+@Serializable
+data class SemanticHit(val title: String, val score: Double = 0.0)
 
 /** metadata-service wraps the TMDB JSON as a string inside `data`. */
 @Serializable

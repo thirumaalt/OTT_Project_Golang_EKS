@@ -1,14 +1,22 @@
 package com.myflix.app.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -38,13 +46,15 @@ private sealed interface Results {
     data object Idle : Results
     data object Loading : Results
     data class Failed(val message: String) : Results
-    data class Found(val videos: List<Video>) : Results
+    /** [closest]: titles that fit by meaning, not by name. */
+    data class Found(val videos: List<Video>, val closest: List<Video> = emptyList()) : Results
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(api: MyFlixApi, onOpen: (Video) -> Unit, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf<Category?>(null) } // null: all
     var results by remember { mutableStateOf<Results>(Results.Idle) }
     var attempt by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -52,7 +62,7 @@ fun SearchScreen(api: MyFlixApi, onOpen: (Video) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
 
     // Restarts on every keystroke, so a request goes out only after a pause in typing.
-    LaunchedEffect(query.trim(), attempt) {
+    LaunchedEffect(query.trim(), category, attempt) {
         val q = query.trim()
         if (q.toByteArray().size < 2) { // the API refuses anything shorter
             results = Results.Idle
@@ -60,12 +70,21 @@ fun SearchScreen(api: MyFlixApi, onOpen: (Video) -> Unit, onBack: () -> Unit) {
         }
         results = Results.Loading
         delay(350)
-        results = try {
-            Results.Found(api.search(q))
+        val found = try {
+            api.search(q, category?.api)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Results.Failed(friendly(e))
+            results = Results.Failed(friendly(e))
+            return@LaunchedEffect
+        }
+        // Search by meaning is slower and covers all categories, so matches by name show first.
+        val byMeaning = category == null && q.length >= 3
+        if (found.isNotEmpty() || !byMeaning) results = Results.Found(found)
+        if (byMeaning) {
+            val names = found.map { it.path }.toSet()
+            val closest = quietly { api.searchByMeaning(q) }.orEmpty().filter { it.path !in names }.take(12)
+            results = Results.Found(found, closest)
         }
     }
 
@@ -77,7 +96,7 @@ fun SearchScreen(api: MyFlixApi, onOpen: (Video) -> Unit, onBack: () -> Unit) {
                     TextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Search titles") },
+                        placeholder = { Text("Title or description") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         colors = TextFieldDefaults.colors(
@@ -90,25 +109,41 @@ fun SearchScreen(api: MyFlixApi, onOpen: (Video) -> Unit, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        val modifier = Modifier.padding(padding)
-        when (val r = results) {
-            Results.Idle -> Message("Type at least 2 letters of a title.", modifier)
-            Results.Loading -> Loading(modifier)
-            is Results.Failed -> Message(r.message, modifier) { attempt++ }
-            is Results.Found ->
-                if (r.videos.isEmpty()) {
-                    Message("No titles match \"${query.trim()}\".", modifier)
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(110.dp),
-                        modifier = modifier,
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(r.videos, key = { it.path }) { v -> VideoCard(api, v) { onOpen(v) } }
-                    }
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (listOf(null) + Category.entries).forEach { c ->
+                    FilterChip(category == c, onClick = { category = c }, label = { Text(c?.label ?: "All") })
                 }
+            }
+            val modifier = Modifier.weight(1f)
+            when (val r = results) {
+                Results.Idle -> Message("Type a title, or describe what you feel like watching.", modifier)
+                Results.Loading -> Loading(modifier)
+                is Results.Failed -> Message(r.message, modifier) { attempt++ }
+                is Results.Found ->
+                    if (r.videos.isEmpty() && r.closest.isEmpty()) {
+                        Message("No titles match \"${query.trim()}\".", modifier)
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(110.dp),
+                            modifier = modifier,
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(r.videos, key = { it.path }) { v -> VideoCard(api, v) { onOpen(v) } }
+                            if (r.closest.isNotEmpty()) {
+                                item(key = "closest", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text("Closest matches", style = MaterialTheme.typography.titleMedium)
+                                }
+                                items(r.closest, key = { it.path }) { v -> VideoCard(api, v) { onOpen(v) } }
+                            }
+                        }
+                    }
+            }
         }
     }
 }

@@ -43,7 +43,12 @@ fun MyFlixTheme(content: @Composable () -> Unit) {
 @Serializable internal object MyListRoute
 @Serializable internal object SearchRoute
 @Serializable internal data class DetailRoute(val title: String, val path: String, val hlsUrl: String?)
-@Serializable internal data class PlayerRoute(val title: String, val path: String, val hlsUrl: String?)
+@Serializable internal data class PlayerRoute(
+    val title: String,
+    val path: String,
+    val hlsUrl: String?,
+    val fromStart: Boolean = false,
+)
 
 /** Login, then profile, then the app. Logging out or an expired token lands back on login. */
 @Composable
@@ -52,7 +57,7 @@ fun MyFlixRoot(app: MyFlixApp) {
     val current = session
     val profile = current?.profile
     when {
-        current == null -> LoginScreen(app.api)
+        current == null -> LoginScreen(app.api, app.session.expired)
         profile == null -> ProfileScreen(
             api = app.api,
             userId = current.userId,
@@ -67,6 +72,7 @@ fun MyFlixRoot(app: MyFlixApp) {
 @Composable
 private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
     val nav = rememberNavController()
+    val play = { v: Video, fromStart: Boolean -> nav.navigate(PlayerRoute(v.title, v.path, v.hlsUrl, fromStart)) }
     val openDetail = { v: Video -> nav.navigate(DetailRoute(v.title, v.path, v.hlsUrl)) }
 
     NavHost(nav, startDestination = HomeRoute) {
@@ -76,6 +82,7 @@ private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
                 userId = session.userId,
                 profile = profile,
                 onOpen = openDetail,
+                onPlay = { play(it, false) },
                 onMyList = { nav.navigate(MyListRoute) },
                 onSearch = { nav.navigate(SearchRoute) },
                 onSwitchProfile = { app.session.update(session.copy(profile = null)) },
@@ -90,11 +97,13 @@ private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
         }
         composable<DetailRoute> { entry ->
             val r = entry.toRoute<DetailRoute>()
+            val video = Video(title = r.title, path = r.path, hlsUrl = r.hlsUrl)
             DetailScreen(
                 api = app.api,
                 profileId = profile.id,
-                video = Video(title = r.title, path = r.path, hlsUrl = r.hlsUrl),
-                onPlay = { nav.navigate(PlayerRoute(r.title, r.path, r.hlsUrl)) },
+                video = video,
+                onPlay = { fromStart -> play(video, fromStart) },
+                onOpen = openDetail,
                 onBack = { nav.back() },
             )
         }
@@ -105,6 +114,7 @@ private fun Main(app: MyFlixApp, session: SessionState, profile: Profile) {
                 userId = session.userId,
                 profileId = profile.id,
                 video = Video(title = r.title, path = r.path, hlsUrl = r.hlsUrl),
+                fromStart = r.fromStart,
                 onBack = { nav.back() },
             )
         }

@@ -18,7 +18,15 @@ data class SessionState(
 /** Who is logged in. The whole UI follows [state]: null means "show the login screen". */
 interface Session {
     val state: StateFlow<SessionState?>
+
+    /** Set when the server ended the session, so the login screen can say so and fill in the email. */
+    val expired: SessionState?
+
+    /** Logs in, changes the profile, or logs out with null. */
     fun update(new: SessionState?)
+
+    /** The server refused the token: back to login, but remember who it was. */
+    fun expire()
 }
 
 /** Keeps the session in the app's private storage, so it survives a restart. */
@@ -27,7 +35,20 @@ class StoredSession(context: Context) : Session {
     private val flow = MutableStateFlow(load())
     override val state: StateFlow<SessionState?> = flow
 
+    override var expired: SessionState? = null
+        private set
+
     override fun update(new: SessionState?) {
+        expired = null
+        store(new)
+    }
+
+    override fun expire() {
+        expired = flow.value?.copy(token = "")
+        store(null)
+    }
+
+    private fun store(new: SessionState?) {
         flow.value = new
         prefs.edit {
             if (new == null) remove(KEY) else putString(KEY, Json.encodeToString(new))

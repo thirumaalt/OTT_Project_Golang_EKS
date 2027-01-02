@@ -2,6 +2,7 @@ package com.myflix.app
 
 import com.myflix.app.data.ApiException
 import com.myflix.app.data.MyFlixApi
+import com.myflix.app.data.Profile
 import com.myflix.app.data.SaveHistory
 import com.myflix.app.data.Session
 import com.myflix.app.data.SessionState
@@ -23,7 +24,9 @@ class MyFlixApiTest {
     private val server = MockWebServer()
     private val session = object : Session {
         override val state = MutableStateFlow<SessionState?>(null)
-        override fun update(new: SessionState?) { state.value = new }
+        override var expired: SessionState? = null
+        override fun update(new: SessionState?) { expired = null; state.value = new }
+        override fun expire() { expired = state.value; state.value = null }
     }
     private lateinit var api: MyFlixApi
 
@@ -68,11 +71,49 @@ class MyFlixApiTest {
         assertNull(session.state.value)
     }
 
+    @Test fun `signing in again after that goes back to the same profile`() = runBlocking {
+        session.update(SessionState("old", 7, "me@example.com", Profile(3, "Thiru")))
+        reply("""{"error":"invalid token"}""", 401)
+        assertThrows(ApiException::class.java) { runBlocking { api.history(3) } }
+        reply("""{"token":"new","userId":7,"username":"me@example.com"}""")
+        api.login("me@example.com", "password1")
+        assertEquals("new", session.state.value!!.token)
+        assertEquals(3L, session.state.value!!.profile!!.id)
+
+        // Somebody else must not get that profile.
+        session.expire()
+        reply("""{"token":"x","userId":8,"username":"you@example.com"}""")
+        api.login("you@example.com", "password1")
+        assertNull(session.state.value!!.profile)
+    }
+
+    @Test fun `signing up makes the account, logs in and adds a profile`() = runBlocking {
+        reply("""{"userId":9,"username":"new@example.com","email":"new@example.com"}""", 201)
+        reply("""{"token":"abc","userId":9,"username":"new@example.com"}""")
+        reply("""{"id":4,"userId":9,"name":"New","avatarUrl":""}""", 201)
+        api.signUp("New", "new@example.com", "password1")
+
+        assertEquals(
+            """{"username":"new@example.com","email":"new@example.com","password":"password1"}""",
+            server.takeRequest().body?.utf8(),
+        )
+        server.takeRequest()
+        assertEquals("Bearer abc", server.takeRequest().headers["Authorization"])
+        assertEquals("New", session.state.value!!.profile!!.name)
+    }
+
+    @Test fun `search by meaning drops weak hits and titles without a file`() = runBlocking {
+        loggedIn()
+        reply("""[{"id":1,"title":"Up","score":0.7},{"id":2,"title":"No file","score":0.6},{"id":3,"title":"Heat","score":0.4}]""")
+        reply("""{"total":2,"results":[{"title":"Up","path":"Movies/Up (2009).mp4"},{"title":"Heat","path":"Movies/Heat.mp4"}]}""")
+        assertEquals(listOf("Up"), api.searchByMeaning("balloons").map { it.title })
+    }
+
     @Test fun `library reads a page, and null results mean empty`() = runBlocking {
         loggedIn()
         reply("""{"code":200,"status":"success","total":1,"results":[{"id":"Movies_A.mp4","title":"A","category":"Movies","path":"Movies/A.mp4","hls_url":"/api/media/hls/Movies_A.mp4/master.m3u8","size":1,"modified_time":1.0}]}""")
         reply("""{"code":200,"total":0,"results":null}""")
-        val page = api.library("Movies", 0, 36)
+        val page = api.library("Movies", "date_desc", 0, 36)
         assertEquals("/api/media/hls/Movies_A.mp4/master.m3u8", page.results!!.single().hlsUrl)
         assertEquals(emptyList<Video>(), api.search("zz"))
         assertEquals("/api/media/library?category=Movies&sort=date_desc&limit=36&offset=0", server.takeRequest().target)
