@@ -1,0 +1,12 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+# The repo-level .gitignore may skip jars; the Gradle wrapper needs this one.
+!gradle/wrapper/gradle-wrapper.jar
