@@ -90,15 +90,7 @@ func send(c *gin.Context, client *http.Client, target string, body io.Reader, st
 		req.ContentLength = c.Request.ContentLength
 	}
 
-	// Copy headers, skip Host
-	for k, vals := range c.Request.Header {
-		if strings.ToLower(k) == "host" {
-			continue
-		}
-		for _, v := range vals {
-			req.Header.Add(k, v)
-		}
-	}
+	copyHeaders(c.Request.Header, req.Header)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -117,22 +109,38 @@ func send(c *gin.Context, client *http.Client, target string, body io.Reader, st
 	c.Status(resp.StatusCode)
 
 	if stream {
-		// Stream chunks directly to client
-		buf := make([]byte, 32*1024)
-		for {
-			n, readErr := resp.Body.Read(buf)
-			if n > 0 {
-				if _, writeErr := c.Writer.Write(buf[:n]); writeErr != nil {
-					break
-				}
-				c.Writer.Flush()
-			}
-			if readErr != nil {
-				break
-			}
-		}
+		streamBody(c, resp.Body)
 		return
 	}
 
 	io.Copy(c.Writer, resp.Body)
+}
+
+// copyHeaders copies every header except Host.
+func copyHeaders(from, to http.Header) {
+	for k, vals := range from {
+		if strings.ToLower(k) == "host" {
+			continue
+		}
+		for _, v := range vals {
+			to.Add(k, v)
+		}
+	}
+}
+
+// streamBody sends each chunk to the client as soon as it arrives.
+func streamBody(c *gin.Context, body io.Reader) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, readErr := body.Read(buf)
+		if n > 0 {
+			if _, writeErr := c.Writer.Write(buf[:n]); writeErr != nil {
+				return
+			}
+			c.Writer.Flush()
+		}
+		if readErr != nil {
+			return
+		}
+	}
 }

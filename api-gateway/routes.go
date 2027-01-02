@@ -7,6 +7,9 @@ import (
 	"github.com/myflix/api-gateway/proxy"
 )
 
+// Viewers may read this path, and the admin may change it.
+const metadataPath = "/api/metadata/*path"
+
 func registerRoutes(r *gin.Engine) {
 	authURL := envURL("AUTH_BASE_URL", "http://auth-service:8083")
 	mediaURL := envURL("MEDIA_BASE_URL", "http://media-library-service:8001")
@@ -28,7 +31,7 @@ func registerRoutes(r *gin.Engine) {
 	viewer.Any("/api/watchhistory/*path", proxy.To(envURL("WATCHHISTORY_BASE_URL", "http://watchhistory-service:8090")+"/api/watch-history"))
 	viewer.GET("/api/recommendation/*path", recommendation)
 	viewer.GET("/api/search/*path", search)
-	viewer.GET("/api/metadata/*path", metadata)
+	viewer.GET(metadataPath, metadata)
 	viewer.GET("/api/media/*path", proxy.MediaProxy(mediaURL+"/api/media"))
 
 	// Admin dashboard: home network only, with the admin login
@@ -42,9 +45,9 @@ func registerRoutes(r *gin.Engine) {
 	admin.DELETE("/api/cms/content/*path", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "deleted"})
 	})
-	admin.POST("/api/metadata/*path", metadata)
-	admin.PUT("/api/metadata/*path", metadata)
-	admin.DELETE("/api/metadata/*path", metadata)
+	admin.POST(metadataPath, metadata)
+	admin.PUT(metadataPath, metadata)
+	admin.DELETE(metadataPath, metadata)
 	admin.POST("/api/search/*path", search)
 	admin.POST("/api/recommendation/*path", recommendation)
 }

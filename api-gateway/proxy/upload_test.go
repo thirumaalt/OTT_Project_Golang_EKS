@@ -71,3 +71,23 @@ func TestOtherRequestsReachTheService(t *testing.T) {
 		t.Fatalf("status %d with the service down, want 502", w.Code)
 	}
 }
+
+func TestVideoIsStreamed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Range", "bytes 0-4/5")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte(r.Header.Get("Range")))
+	}))
+	defer service.Close()
+
+	r := gin.New()
+	r.GET("/media/*path", MediaProxy(service.URL))
+	req := httptest.NewRequest(http.MethodGet, "/media/stream?path=a.mp4", nil)
+	req.Header.Set("Range", "bytes=0-4")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusPartialContent || w.Body.String() != "bytes=0-4" || w.Header().Get("Content-Range") != "bytes 0-4/5" {
+		t.Fatalf("got %d %q %v", w.Code, w.Body, w.Header())
+	}
+}
