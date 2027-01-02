@@ -45,7 +45,7 @@ pipeline {
         }
 
         // 2. INSTALL & BUILD CHECK ----------------------------------------
-        // No unit tests yet: a clean install + production build catches broken imports and syntax.
+        // Unit tests, then a production build that catches broken imports and syntax.
         stage('Install & Build Check') {
             steps {
                 container('node') {
@@ -78,7 +78,9 @@ pipeline {
                                   -Dsonar.projectName=myflix-${SERVICE} \
                                   -Dsonar.projectVersion=${IMAGE_TAG} \
                                   -Dsonar.sources=src \
-                                  -Dsonar.exclusions=**/node_modules/**,dist/**
+                                  -Dsonar.exclusions=**/node_modules/**,dist/** \
+                                  -Dsonar.tests=tests \
+                                  -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
                             """
                         }
                     }

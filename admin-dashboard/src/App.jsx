@@ -1,29 +1,15 @@
 import React from 'react'
-import { Routes, Route, NavLink, Navigate } from 'react-router-dom'
+import { Routes, Route, NavLink } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Upload from './pages/Upload'
 import Transcoding from './pages/Transcoding'
 import Library from './pages/Library'
 
 function ProtectedRoute({ children }) {
-    const { isAuthenticated, loading } = useAuth()
-
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-                <div className="text-white">Loading...</div>
-            </div>
-        )
-    }
-
-    if (!isAuthenticated) {
-        // Redirect to main app login
-        window.location.href = '/login?redirect=/admin'
-        return null
-    }
-
-    return children
+    const { isAuthenticated } = useAuth()
+    return isAuthenticated ? children : <Login />
 }
 
 function Sidebar() {
@@ -60,15 +46,9 @@ function Sidebar() {
             <div className="border-t border-slate-800 pt-4 mt-4">
                 {user && (
                     <div className="text-sm text-slate-400 mb-3 px-2">
-                        👤 {user.email || 'Admin'}
+                        👤 {user.username || 'Admin'}
                     </div>
                 )}
-                <a
-                    href="/"
-                    className="block text-center py-2 text-slate-500 hover:text-white transition mb-2"
-                >
-                    ← Back to App
-                </a>
                 <button
                     onClick={logout}
                     className="w-full py-2 text-red-400 hover:bg-red-900/30 rounded transition"

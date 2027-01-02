@@ -76,28 +76,7 @@ func main() {
     r.GET("/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
     r.GET("/system/health", proxy.SystemHealth)
 
-    // Public — no auth required
-    r.Any("/api/auth/*path", proxy.To(envURL("AUTH_BASE_URL", "http://auth-service:8083")+"/api/auth"))
-
-    // Protected routes
-    protected := r.Group("/", authMiddleware(), ownDataOnly())
-    protected.Any("/api/user/*path", proxy.To(envURL("USER_BASE_URL", "http://user-service:8085")+"/api/user"))
-    protected.Any("/api/interaction/*path", proxy.To(envURL("INTERACTION_BASE_URL", "http://interaction-service:8089")+"/api/interaction"))
-    protected.Any("/api/payment/*path", proxy.To(envURL("PAYMENT_BASE_URL", "http://payment-service:8091")+"/api/payment"))
-    protected.Any("/api/subscription/*path", proxy.To(envURL("SUBSCRIPTION_BASE_URL", "http://subscription-service:8093")+"/api/subscription"))
-    protected.Any("/api/analytics/*path", proxy.To(envURL("ANALYTICS_BASE_URL", "http://analytics-service:8086")+"/api/analytics"))
-    protected.Any("/api/recommendation/*path", proxy.To(envURL("RECOMMENDATION_BASE_URL", "http://recommendation-service:8087")+"/api/recommendation"))
-    protected.Any("/api/watchhistory/*path", proxy.To(envURL("WATCHHISTORY_BASE_URL", "http://watchhistory-service:8090")+"/api/watch-history"))
-    protected.Any("/api/search/*path", proxy.To(envURL("SEARCH_BASE_URL", "http://search-service:8095")+"/api/search"))
-    protected.Any("/api/metadata/*path", proxy.To(envURL("METADATA_BASE_URL", "http://metadata-service:8088")+"/api/metadata"))
-    protected.Any("/api/media/*path", proxy.MediaProxy(envURL("MEDIA_BASE_URL", "http://media-library-service:8001")+"/api/media"))
-    protected.Any("/api/transcoding/status", proxy.To(envURL("TRANSCODING_BASE_URL", "http://transcoding-service:8092")+"/queue/status"))
-    protected.Any("/api/transcoding/transcode", proxy.To(envURL("TRANSCODING_BASE_URL", "http://transcoding-service:8092")+"/transcode"))
-    protected.Any("/api/cms/upload", proxy.To(envURL("MEDIA_BASE_URL", "http://media-library-service:8001")+"/api/media/upload"))
-    protected.GET("/api/cms/content", proxy.To(envURL("MEDIA_BASE_URL", "http://media-library-service:8001")+"/api/media/library"))
-    protected.DELETE("/api/cms/content/*path", func(c *gin.Context) {
-        c.JSON(200, gin.H{"message": "deleted"})
-    })
+    registerRoutes(r)
 
     port := envURL("PORT", "8094")
     log.Printf("API Gateway listening on :%s", port)
@@ -192,34 +171,45 @@ func isExternal(r *http.Request) bool {
 }
 
 
+// verifiedToken reads and checks the login token. When that fails it has already
+// answered 401, and the caller must stop.
+func verifiedToken(c *gin.Context) (*jwt.Token, bool) {
+    tokenStr := ""
+
+    // 1. Try Authorization header (standard API calls)
+    auth := c.GetHeader("Authorization")
+    if len(auth) > 7 && auth[:7] == "Bearer " {
+        tokenStr = auth[7:]
+    }
+
+    // 2. Fall back to ?token= query param (needed for <video> / HLS streaming
+    //    where the browser cannot set custom headers)
+    if tokenStr == "" {
+        tokenStr = c.Query("token")
+    }
+
+    if tokenStr == "" {
+        c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization token"})
+        return nil, false
+    }
+    token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
+        if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+            return nil, jwt.ErrSignatureInvalid
+        }
+        return jwtSecret, nil
+    })
+    if err != nil {
+        c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token: " + err.Error()})
+        return nil, false
+    }
+    return token, true
+}
+
+// authMiddleware lets viewers in. Admin tokens have no userId, so they get a 401.
 func authMiddleware() gin.HandlerFunc {
     return func(c *gin.Context) {
-        tokenStr := ""
-
-        // 1. Try Authorization header (standard API calls)
-        auth := c.GetHeader("Authorization")
-        if len(auth) > 7 && auth[:7] == "Bearer " {
-            tokenStr = auth[7:]
-        }
-
-        // 2. Fall back to ?token= query param (needed for <video> / HLS streaming
-        //    where the browser cannot set custom headers)
-        if tokenStr == "" {
-            tokenStr = c.Query("token")
-        }
-
-        if tokenStr == "" {
-            c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization token"})
-            return
-        }
-        token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-            if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-                return nil, jwt.ErrSignatureInvalid
-            }
-            return jwtSecret, nil
-        })
-        if err != nil {
-            c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token: " + err.Error()})
+        token, ok := verifiedToken(c)
+        if !ok {
             return
         }
         userID, ok := tokenUserID(token)

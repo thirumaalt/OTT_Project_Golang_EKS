@@ -50,6 +50,8 @@ func main() {
 	auth.POST("/register", h.Register)
 	auth.POST("/login", h.Login)
 
+	handler.RegisterAdmin(r, os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD"), os.Getenv("JWT_SECRET"))
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8083"

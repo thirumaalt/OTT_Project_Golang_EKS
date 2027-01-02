@@ -20,7 +20,7 @@ export default function Dashboard() {
         const fetchAllData = async () => {
             // Fetch transcoding status
             try {
-                const data = await api('/transcoding/status')
+                const { queue: data = {} } = await api('/transcoding/status')
                 setStats(prev => ({
                     ...prev,
                     pendingTranscode: data.pending_count || 0,
@@ -41,7 +41,7 @@ export default function Dashboard() {
 
             // Fetch library stats
             try {
-                const data = await api('/media/library')
+                const data = await api('/cms/content')
                 setStats(prev => ({ ...prev, totalVideos: data.total || 0 }))
                 const breakdown = { Movies: 0, TvShows: 0, Anime: 0 }
                 if (data.results) {
@@ -202,7 +202,7 @@ export default function Dashboard() {
                 <h2 className="text-xl font-semibold mb-4">⚡ Quick Actions</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <a
-                        href="/admin/upload"
+                        href="/upload"
                         className="flex items-center gap-3 p-4 bg-indigo-600/20 border border-indigo-600/40 rounded-lg hover:bg-indigo-600/30 transition"
                     >
                         <span className="text-2xl">📤</span>
@@ -212,7 +212,7 @@ export default function Dashboard() {
                         </div>
                     </a>
                     <a
-                        href="/admin/transcoding"
+                        href="/transcoding"
                         className="flex items-center gap-3 p-4 bg-amber-600/20 border border-amber-600/40 rounded-lg hover:bg-amber-600/30 transition"
                     >
                         <span className="text-2xl">🔄</span>
@@ -222,7 +222,7 @@ export default function Dashboard() {
                         </div>
                     </a>
                     <a
-                        href="/admin/library"
+                        href="/library"
                         className="flex items-center gap-3 p-4 bg-emerald-600/20 border border-emerald-600/40 rounded-lg hover:bg-emerald-600/30 transition"
                     >
                         <span className="text-2xl">📚</span>

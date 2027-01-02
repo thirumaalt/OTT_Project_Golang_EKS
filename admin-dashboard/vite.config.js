@@ -3,7 +3,11 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
     plugins: [react()],
-    base: '/admin/',
+    test: {
+        environment: 'jsdom',
+        environmentOptions: { jsdom: { url: 'http://localhost/' } },
+        coverage: { reporter: ['text', 'lcov'], include: ['src/**'] }
+    },
     server: {
         port: 5174,
         proxy: {

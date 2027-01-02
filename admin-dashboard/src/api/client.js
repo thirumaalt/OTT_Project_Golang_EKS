@@ -15,10 +15,10 @@ export async function api(endpoint, options = {}) {
         body: options.body ? JSON.stringify(options.body) : undefined
     })
 
-    if (res.status === 401) {
-        // Token expired or invalid - redirect to main app login
+    if (res.status === 401 || res.status === 403) {
+        // Not signed in as admin any more: reloading without a token shows the login page
         localStorage.removeItem('token')
-        window.location.href = '/login'
+        window.location.reload()
         return
     }
 

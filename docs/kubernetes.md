@@ -75,7 +75,8 @@ frontend (nginx :80)
   |                    ↓
   |                postgres :5432
   |
-  |── /admin ──────────► admin-dashboard :5174
+Admin (home network only)
+  |── NodePort 30174 ───► admin-dashboard :5174 ──► api-gateway :8094
 
 Go Services
   |── OTLP gRPC ────────► tempo :4317
@@ -318,7 +319,6 @@ spec:
 The nginx config proxies:
 - `/api/*` → `http://api-gateway:8094`
 - `/media/*` → `http://api-gateway:8094`
-- `/admin` → `http://admin-dashboard:5174`
 - Everything else → SPA `index.html`
 
 > **Why ConfigMap?** The Docker Compose version injected `nginx.conf` via a bind mount. In K8s, ConfigMap + `subPath` replaces bind mounts cleanly.
@@ -328,7 +328,8 @@ The nginx config proxies:
 | Property | Value |
 |---|---|
 | Image | `thiru98/admin-dashboard:v1` |
-| Port | `5174` |
+| Port | `5174` (NodePort `30174`, home network only) |
+| Login | `ADMIN_USERNAME` / `ADMIN_PASSWORD` in the Secret `myflix-admin-secret`, read by auth-service |
 | nginx config | Baked into image |
 
 ---
@@ -433,7 +434,7 @@ spec:
                   number: 80
 ```
 
-All traffic enters via the nginx ingress controller on port 80. The frontend nginx handles internal routing to api-gateway and admin-dashboard via ClusterDNS.
+All traffic enters via the nginx ingress controller on port 80. The frontend nginx handles internal routing to api-gateway via ClusterDNS.
 
 ---
 
@@ -501,7 +502,7 @@ kubectl delete namespace myflix
 | URL | Service |
 |---|---|
 | http://localhost | MyFlix Frontend |
-| http://localhost/admin | Admin Dashboard |
+| http://<node IP>:30174 | Admin Dashboard |
 
 ### Via Port Forward (observability)
 

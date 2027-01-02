@@ -17,6 +17,9 @@ var proxyClient = &http.Client{
 	Timeout:   30 * time.Second,
 }
 
+// uploadClient has no time limit, because a large video takes longer than 30 seconds.
+var uploadClient = &http.Client{Transport: proxyClient.Transport}
+
 // escapePath encodes the path again, because gin has already decoded it. Without
 // this, %3F in a path turns into "?" and adds query params nobody checked.
 func escapePath(path string) string {
@@ -49,20 +52,31 @@ func MediaProxy(baseURL string) gin.HandlerFunc {
 	}
 }
 
-func forward(c *gin.Context, target string, stream bool) {
-	log.Printf("Proxying %s %s", c.Request.Method, target)
+// Upload passes the request body on as it arrives. The other handlers read it into
+// memory first, and a video doesn't fit in the gateway's 256Mi.
+func Upload(target string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		send(c, uploadClient, target, c.Request.Body, false)
+	}
+}
 
+func forward(c *gin.Context, target string, stream bool) {
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read request body"})
 		return
 	}
+	send(c, proxyClient, target, strings.NewReader(string(body)), stream)
+}
+
+func send(c *gin.Context, client *http.Client, target string, body io.Reader, stream bool) {
+	log.Printf("Proxying %s %s", c.Request.Method, target)
 
 	req, err := http.NewRequestWithContext(
 		c.Request.Context(),
 		c.Request.Method,
 		target,
-		strings.NewReader(string(body)),
+		body,
 	)
 
 	if err != nil {
@@ -70,6 +84,10 @@ func forward(c *gin.Context, target string, stream bool) {
 			"error": "failed to build upstream request",
 		})
 		return
+	}
+
+	if client == uploadClient {
+		req.ContentLength = c.Request.ContentLength
 	}
 
 	// Copy headers, skip Host
@@ -82,7 +100,7 @@ func forward(c *gin.Context, target string, stream bool) {
 		}
 	}
 
-	resp, err := proxyClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("Upstream error: %v", err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "upstream service unavailable"})

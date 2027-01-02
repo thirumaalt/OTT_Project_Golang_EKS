@@ -1,11 +1,15 @@
+# Home network only: open http://<any node's IP>:30174. Don't add this service to the
+# Cloudflare tunnel; the gateway refuses admin requests that come through it.
 apiVersion: v1
 kind: Service
 metadata:
   name: admin-dashboard
   namespace: myflix
 spec:
+  type: NodePort
   selector:
     app: admin-dashboard
   ports:
     - port: 5174
       targetPort: 5174
+      nodePort: 30174

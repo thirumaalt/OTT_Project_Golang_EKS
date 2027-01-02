@@ -44,7 +44,8 @@ Browser
                     │                   └── watchhistory-svc   :8090
                     │                             │
                     │                        PostgreSQL + Redis
-                    └── /admin ──► admin-dashboard :5174
+
+Admin (home network) ──► admin-dashboard :30174 (NodePort) ──► api-gateway :8094
 
 Observability (all services):
   /metrics ──► Prometheus ──► Grafana

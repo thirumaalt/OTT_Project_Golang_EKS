@@ -14,7 +14,7 @@ import (
 // whatever the client sends under this name is dropped first.
 const userIDHeader = "X-User-Id"
 
-// These return every user's rows, and there is no admin role yet.
+// These return every user's rows, so no viewer may call them.
 var internalOnlyPaths = map[string]bool{
 	"/api/watchhistory/all": true,
 	"/api/analytics/all":    true,

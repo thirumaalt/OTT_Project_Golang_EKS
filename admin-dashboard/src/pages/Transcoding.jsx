@@ -12,7 +12,7 @@ export default function Transcoding() {
     const fetchStatus = async () => {
         try {
             const data = await api('/transcoding/status')
-            setStatus(data)
+            setStatus(data.queue)
             setError(null)
             setLastUpdated(new Date())
         } catch (err) {

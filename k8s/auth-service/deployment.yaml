@@ -52,6 +52,11 @@ spec:
             # Pulls JWT_SECRET the same way
             - secretRef:
                 name: myflix-jwt-secret
+            # ADMIN_USERNAME and ADMIN_PASSWORD. Without them the admin login is off
+            # and viewers can still log in.
+            - secretRef:
+                name: myflix-admin-secret
+                optional: true
           env:
             - name: PORT
               value: "8083"

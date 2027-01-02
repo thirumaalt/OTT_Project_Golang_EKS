@@ -13,8 +13,12 @@ export default function Library() {
         const fetchContent = async () => {
             try {
                 const data = await api('/cms/content')
-                // API returns { results: [...], total: N }
-                const items = data.results || data.content || []
+                // API returns { results: [{ path, size, modified_time }], total }
+                const items = (data.results || []).map(item => ({
+                    key: item.path,
+                    size: item.size,
+                    last_modified: item.modified_time * 1000
+                }))
                 setContent(items)
                 setFilteredContent(items)
             } catch (err) {
@@ -133,7 +137,7 @@ export default function Library() {
                     </p>
                     {content.length === 0 && (
                         <a
-                            href="/admin/upload"
+                            href="/upload"
                             className="inline-block mt-6 px-6 py-3 bg-indigo-600 rounded-lg hover:bg-indigo-700 transition font-semibold"
                         >
                             Go to Upload
@@ -182,7 +186,7 @@ export default function Library() {
                                                 {item.size ? (item.size / 1024 / 1024).toFixed(2) + ' MB' : 'N/A'}
                                             </td>
                                             <td className="p-4 text-slate-400 text-sm">
-                                                {item.last_modified !== 'N/A'
+                                                {item.last_modified
                                                     ? new Date(item.last_modified).toLocaleDateString() + ' ' + new Date(item.last_modified).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                                                     : 'N/A'}
                                             </td>
